@@ -55,13 +55,17 @@ function renderChart(visitsByDay, queriesByDay) {
   for (const key of keys) {
     const v = visitsByDay[key] || 0;
     const q = queriesByDay[key] || 0;
-    const a = el("div");
+    // Una columna por día con sus dos barras: el ancho se reparte siempre dentro
+    // de la tarjeta, sin desbordar a la derecha en periodos largos (90 días).
+    const day = el("div", undefined, "day");
+    day.title = `${fmtDay(key)}: ${v} visitas · ${q} consultas`;
+    const a = document.createElement("i");
     a.style.height = `${(v / max) * 100}%`;
-    a.title = `${fmtDay(key)}: ${v} visitas`;
-    const b = el("div", undefined, "q");
+    const b = document.createElement("i");
+    b.className = "q";
     b.style.height = `${(q / max) * 100}%`;
-    b.title = `${fmtDay(key)}: ${q} consultas`;
-    chart.append(a, b);
+    day.append(a, b);
+    chart.append(day);
   }
   $("#axisStart").textContent = fmtDay(keys[0]);
   $("#axisEnd").textContent = fmtDay(keys[keys.length - 1]);

@@ -125,6 +125,9 @@ function unsubscribeUrl(token) {
   return `${SITE}/api/baja?u=${token}`;
 }
 
+// Una sola conexión SMTP para todo el lote (pool) y un correo cada 1.5 s.
+// Sin pool, cada correo abría sesión nueva y Gmail bloquea con
+// "454 4.7.0 Too many login attempts" a las pocas decenas de inicios de sesión.
 function transportFromEnv(env = process.env) {
   const nodemailer = require("nodemailer");
   const port = Number(env.SMTP_PORT || 465);
@@ -132,8 +135,20 @@ function transportFromEnv(env = process.env) {
     host: env.SMTP_HOST,
     port,
     secure: port === 465,
-    auth: { user: env.SMTP_USER, pass: env.SMTP_PASS }
+    auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
+    pool: true,
+    maxConnections: 1,
+    maxMessages: 200,
+    rateDelta: 1500,
+    rateLimit: 1
   });
+}
+
+// Un error de autenticación o de límite no se arregla reintentando: cada intento
+// es otro inicio de sesión. Se detiene el lote al primero.
+function isFatalSmtpError(error) {
+  const text = `${error?.code || ""} ${error?.responseCode || ""} ${error?.message || ""}`;
+  return /EAUTH|\b454\b|\b535\b|\b550\b.*(quota|limit)|Too many login|Daily (user )?sending (quota|limit)/i.test(text);
 }
 
 /**
@@ -158,6 +173,7 @@ async function runCampaign({ db, templateId, dryRun = true, limit = 50, testTo =
   if (testTo) {
     const mail = render(templateId, { unsubscribeUrl: unsubscribeUrl("prueba"), left });
     await mailer.sendMail({ from, to: testTo, subject: `[Prueba] ${mail.subject}`, text: mail.text, html: mail.html });
+    if (typeof mailer.close === "function") mailer.close();
     return { ok: true, test: true, to: testTo };
   }
 
@@ -199,10 +215,11 @@ async function runCampaign({ db, templateId, dryRun = true, limit = 50, testTo =
       sent += 1;
     } catch (error) {
       failed.push({ email, error: String(error?.message || error).slice(0, 160) });
-      // Un rechazo del proveedor (límite alcanzado) suele repetirse: se detiene el lote.
-      if (failed.length >= 3) break;
+      // Autenticación o límite del proveedor: reintentar empeora el bloqueo.
+      if (isFatalSmtpError(error) || failed.length >= 3) break;
     }
   }
+  if (typeof mailer.close === "function") mailer.close();
   return { ...summary, sent, failed, remaining: selection.pending - sent };
 }
 
@@ -224,4 +241,4 @@ function unsubscribePage(done) {
 <body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#0a1628;color:#e6eefa;font-family:system-ui,Arial,sans-serif"><main style="max-width:420px;padding:24px;text-align:center"><h1 style="font-size:20px">AllAIs</h1><p>${message}</p><p><a href="${SITE}" style="color:#93c5fd">Volver a AllAIs</a></p></main></body></html>`;
 }
 
-module.exports = { TEMPLATES, COLLECTION, mailingId, isConfigured, render, selectRecipients, runCampaign, unsubscribe, unsubscribePage, unsubscribeUrl };
+module.exports = { isFatalSmtpError, TEMPLATES, COLLECTION, mailingId, isConfigured, render, selectRecipients, runCampaign, unsubscribe, unsubscribePage, unsubscribeUrl };

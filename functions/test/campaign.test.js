@@ -3,7 +3,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { TEMPLATES, mailingId, render, selectRecipients, runCampaign, unsubscribe } = require("../campaign");
+const { isFatalSmtpError, TEMPLATES, mailingId, render, selectRecipients, runCampaign, unsubscribe } = require("../campaign");
 
 // Firestore mínimo: colecciones en memoria con get(), doc().set(merge) y where(==).
 function fakeDb(seed = {}) {
@@ -114,7 +114,7 @@ test("un rechazo repetido del proveedor detiene el lote", async () => {
   const transport = { sendMail: async () => { intentos += 1; throw new Error("Daily sending quota exceeded"); } };
   const r = await runCampaign({ db, templateId: "aviso_limite", dryRun: false, env: ENV, transport, now: NOV, admins: [] });
   assert.equal(r.sent, 0);
-  assert.equal(intentos, 3);
+  assert.equal(intentos, 1, "el límite diario detiene el lote al primer rechazo");
 });
 
 test("las tres plantillas se generan en texto y HTML", () => {
@@ -122,4 +122,14 @@ test("las tres plantillas se generan en texto y HTML", () => {
     const mail = render(id, { unsubscribeUrl: "https://allais.nni.ai/api/baja?u=x", left: 12 });
     assert.ok(mail.subject && mail.text.includes("allais.nni.ai/?plan=lanzamiento") && mail.html.includes("</html>"));
   }
+});
+
+test("un bloqueo de inicio de sesión de Gmail detiene el lote al primer intento", async () => {
+  const { db } = escenario();
+  let intentos = 0;
+  const transport = { sendMail: async () => { intentos += 1; const e = new Error("Invalid login: 454-4.7.0 Too many login attempts, please try again later."); e.code = "EAUTH"; throw e; } };
+  const r = await runCampaign({ db, templateId: "aviso_limite", dryRun: false, env: ENV, transport, now: NOV, admins: [] });
+  assert.equal(r.sent, 0);
+  assert.equal(intentos, 1);
+  assert.equal(isFatalSmtpError(new Error("Connection timeout")), false);
 });

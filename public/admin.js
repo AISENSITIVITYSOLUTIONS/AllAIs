@@ -1,7 +1,7 @@
 // Panel de administración de AllAIs: visitas, consumo y códigos promocionales.
 const $ = (selector) => document.querySelector(selector);
 const METHOD_NAMES = { google: "Google", email: "Enlace por email", code: "Código maestro", promo: "Código promocional" };
-let days = 30;
+let days = 90;
 let lastCodes = [];
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" }) : "—");

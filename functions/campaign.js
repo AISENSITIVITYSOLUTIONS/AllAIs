@@ -82,7 +82,7 @@ function render(templateId, { unsubscribeUrl, left = null } = {}) {
   const text = [
     "Hola:", "", ...paragraphs.flatMap((p) => [p, ""]),
     `${template.cta}: ${url}`, "",
-    "Felipe de Alba", "AllAIs · NNI – Neural Network Initiative", "",
+    "Aeleen Miranda", "AllAIs · NNI – Neural Network Initiative", "",
     footer, `Si no deseas recibir más correos de AllAIs, date de baja aquí: ${unsubscribeUrl}`
   ].join("\n");
   const html = `<!doctype html><html lang="es"><body style="margin:0;background:#f3f5f9;font-family:Arial,Helvetica,sans-serif;color:#1c2536">
@@ -91,7 +91,7 @@ function render(templateId, { unsubscribeUrl, left = null } = {}) {
 <tr><td style="padding:20px 26px 6px;font-size:18px;font-weight:bold;color:#0a1628">AllAIs</td></tr>
 <tr><td style="padding:0 26px;font-size:15px;line-height:1.55"><p>Hola:</p>${paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}
 <p style="margin:22px 0"><a href="${url}" style="background:#0a1628;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:bold;display:inline-block">${escapeHtml(template.cta)}</a></p>
-<p>Felipe de Alba<br>AllAIs · NNI – Neural Network Initiative</p></td></tr>
+<p>Aeleen Miranda<br>AllAIs · NNI – Neural Network Initiative</p></td></tr>
 <tr><td style="padding:14px 26px 20px;font-size:12px;line-height:1.5;color:#6b7689;border-top:1px solid #e6eaf0">${escapeHtml(footer)}<br>
 Si no deseas recibir más correos de AllAIs, <a href="${unsubscribeUrl}" style="color:#6b7689">date de baja aquí</a>.</td></tr>
 </table></td></tr></table></body></html>`;

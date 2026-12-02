@@ -3301,8 +3301,23 @@ function bindEvents() {
     if (state.videoMode) loadVideoModels();
     trackEvent("video_mode_toggled", { on: state.videoMode });
   });
+  // En teléfonos el selector de idioma se pliega y muestra solo el idioma
+  // activo; tocarlo despliega los demás (ver .language-switch.is-open en CSS).
+  const languageSwitch = document.querySelector(".language-switch");
+  const compactLanguage = window.matchMedia ? window.matchMedia("(max-width: 480px)") : null;
   elements.languageButtons.forEach((button) => {
-    button.addEventListener("click", () => setLanguage(button.dataset.lang));
+    button.addEventListener("click", () => {
+      if (compactLanguage && compactLanguage.matches && languageSwitch &&
+          button.classList.contains("active") && !languageSwitch.classList.contains("is-open")) {
+        languageSwitch.classList.add("is-open");
+        return;
+      }
+      if (languageSwitch) languageSwitch.classList.remove("is-open");
+      setLanguage(button.dataset.lang);
+    });
+  });
+  document.addEventListener("click", (event) => {
+    if (languageSwitch && !languageSwitch.contains(event.target)) languageSwitch.classList.remove("is-open");
   });
 
   // El menú de tipo de tarea (Escribir/Investigar/…) se retiró del composer.

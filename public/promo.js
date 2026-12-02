@@ -155,12 +155,28 @@
 .promo-bar__x{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:#9FB3CF;
   font-size:16px;line-height:1;cursor:pointer;padding:4px}
 body.has-promo .app-shell{height:calc(100vh - var(--promo-h,0px));height:calc(100dvh - var(--promo-h,0px))}
-@media (max-width:560px){.promo-bar{font-size:12px;gap:6px;flex-wrap:nowrap;padding-right:30px}.promo-bar__long,.promo-bar__sep{display:none}.promo-bar__short{display:inline}.promo-bar__cta{padding:3px 8px}}`;
+@media (max-width:560px){
+  .promo-bar{justify-content:flex-start;flex-wrap:nowrap;gap:8px;min-height:40px;padding:5px 6px 5px 12px;font-size:12px;
+    padding-left:max(12px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right))}
+  .promo-bar>span:first-child{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .promo-bar__long,.promo-bar__sep,.promo-bar__ends{display:none}
+  .promo-bar__short{display:inline}
+  .promo-bar__seats{flex:none;font-weight:600}
+  .promo-bar__time{flex:none}
+  .promo-bar__clock{font-size:11.5px}
+  .promo-bar__cta{flex:none;margin-left:auto;padding:4px 10px;font-size:12px}
+  .promo-bar__x{position:static;transform:none;flex:none;display:grid;place-items:center;width:28px;height:28px;margin-left:-2px;font-size:18px}
+}
+@media (max-width:420px){.promo-bar__seats{display:none!important}.promo-bar__clock{letter-spacing:0}}`;
 
   function pad(n) { return String(n).padStart(2, "0"); }
   function fmt(ms) {
     const s = Math.max(0, Math.floor(ms / 1000));
     const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    // Teléfonos angostos: formato compacto (29d 14:56:38) para que la barra quepa en una línea.
+    if (window.matchMedia && window.matchMedia("(max-width: 420px)").matches) {
+      return (d ? d + "d " : "") + pad(h) + ":" + pad(m) + ":" + pad(x);
+    }
     return (d ? d + "d " : "") + pad(h) + "h " + pad(m) + "m " + pad(x) + "s";
   }
 
@@ -175,7 +191,7 @@ body.has-promo .app-shell{height:calc(100vh - var(--promo-h,0px));height:calc(10
     bar.setAttribute("aria-label", FOUNDER ? "Precio fundador" : "Promoción de lanzamiento");
     bar.innerHTML =
       `<span>🚀 <span class="promo-bar__long">${t.msg}</span><span class="promo-bar__short">${t.short}</span></span><span class="promo-bar__seats" hidden></span><span class="promo-bar__sep" aria-hidden="true">·</span>` +
-      `<span>${t.ends} <span class="promo-bar__clock" aria-live="off"></span></span>` +
+      `<span class="promo-bar__time"><span class="promo-bar__ends">${t.ends}</span> <span class="promo-bar__clock" aria-live="off"></span></span>` +
       `<a class="promo-bar__cta" href="${PRICING_URL}" data-track-cta="primary" data-cta-source="promo_bar" data-cta-location="countdown">${t.cta}</a>` +
       `<button type="button" class="promo-bar__x" aria-label="${t.close}">×</button>`;
     document.body.prepend(bar);

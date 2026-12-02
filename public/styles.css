@@ -3093,3 +3093,159 @@ img {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* ==========================================================================
+   Teléfonos — presentación compacta (encabezado, compositor y comparación)
+   Se declara al final para prevalecer sobre las reglas anteriores y sobre
+   compare.css (por eso los selectores llevan el prefijo body).
+   ========================================================================== */
+@media (max-width: 640px) {
+  /* Encabezado: controles de 36 px y el chip del modelo ocupa el espacio libre */
+  body .topbar {
+    gap: 6px;
+    min-height: 52px;
+    padding: 6px 10px;
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+  }
+  body .topbar .icon-button,
+  body .topbar-new-chat,
+  body .topbar-account {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+    flex: none;
+  }
+  body .topbar-new-chat { justify-content: center; }
+  body .topbar-model {
+    flex: 1 1 auto;
+    max-width: none;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+  body .topbar-model .model-dot { flex: none; }
+  body.compare-mode .topbar-model { visibility: hidden; }
+  body .topbar-actions { gap: 6px; flex: none; }
+  body .language-switch { padding: 2px; border-radius: 9px; }
+  body .language-button {
+    min-width: 30px;
+    min-height: 30px;
+    padding: 0 4px;
+    font-size: 11.5px;
+  }
+
+  /* Escenario y compositor: más ancho útil y menos alto */
+  body .hero,
+  body .conversation,
+  body .composer-dock {
+    width: calc(100% - 20px);
+  }
+  body .composer-dock {
+    padding-top: 2px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  body .prompt-workbench {
+    gap: 2px;
+    padding: 6px 8px 8px;
+    border-radius: 18px;
+  }
+  body .composer-input-row { padding: 2px 4px 0; }
+  body #promptInput {
+    min-height: 44px;
+    max-height: 30vh;
+    padding: 6px 2px;
+  }
+
+  /* Herramientas en una sola fila; si no caben, se desplazan en horizontal */
+  body .composer-footer {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 0;
+  }
+  body .composer-tools {
+    flex: 1 1 auto;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  body .composer-tools::-webkit-scrollbar { display: none; }
+  body .attach-button {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: 9px;
+  }
+  body .web-search-option {
+    flex: none;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 8px 0 6px;
+    border-radius: 9px;
+  }
+  body #imageModeLabel,
+  body #videoModeLabel { display: none; }
+  body .switch-track { width: 26px; height: 16px; }
+  body .switch-thumb { width: 12px; height: 12px; }
+  body .web-search-option input:checked + .switch-track .switch-thumb { transform: translateX(10px); }
+  body .composer-send { flex: none; gap: 6px; }
+  body .send-button {
+    width: 40px;
+    min-height: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  body .openrouter-model-row,
+  body .media-model-select { width: 100%; }
+
+  /* Modo comparación: selector en una fila deslizable */
+  body .compare-selector {
+    flex-wrap: nowrap;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 4px 2px 6px;
+  }
+  body .compare-selector-hint { font-size: 11.5px; padding-left: 2px; }
+  body .compare-chips {
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    margin: 0 -8px;
+    padding: 0 8px 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+  body .compare-chips::-webkit-scrollbar { display: none; }
+  body .compare-chip {
+    flex: none;
+    gap: 6px;
+    padding: 5px 11px;
+    font-size: 12.5px;
+    scroll-snap-align: start;
+  }
+  body .compare-chip-dot { width: 7px; height: 7px; }
+
+  /* Respuestas comparadas: tarjetas más compactas */
+  body .compare-block { margin: 12px auto; }
+  body .compare-prompt { padding: 10px 12px; margin-bottom: 10px; }
+  body .compare-prompt-text { font-size: 15.5px; }
+  body .compare-grid { gap: 10px; }
+  body .compare-col { min-height: 120px; padding: 12px 13px 14px; }
+
+  body .limit-note { margin-top: 6px; font-size: 11.5px; }
+  body .format-chips { margin-top: 8px; }
+}
+
+/* Selector de idioma plegable en pantallas muy angostas */
+@media (max-width: 480px) {
+  body .language-switch:not(.is-open) .language-button:not(.active) { display: none; }
+  body .language-switch.is-open {
+    position: relative;
+    z-index: 5;
+  }
+}

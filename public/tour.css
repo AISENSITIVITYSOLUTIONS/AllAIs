@@ -376,6 +376,19 @@
 .allais-tour-reopen.is-visible { opacity: 1; pointer-events: auto; }
 .allais-tour-reopen:hover { color: #e8edf5; background: rgba(10, 22, 40, 0.95); }
 
+/* Teléfonos: el chip no debe tapar el botón de enviar. Se muestra arriba a la
+   derecha solo en la pantalla de inicio y se oculta durante la conversación. */
+@media (max-width: 640px) {
+  .allais-tour-reopen {
+    top: calc(var(--promo-h, 0px) + 60px);
+    bottom: auto;
+    right: 10px;
+    font-size: 11.5px;
+    padding: 5px 10px;
+  }
+  body:not(.is-empty) .allais-tour-reopen { display: none; }
+}
+
 /* Respetar quienes prefieren menos movimiento */
 @media (prefers-reduced-motion: reduce) {
   .allais-tour-backdrop,

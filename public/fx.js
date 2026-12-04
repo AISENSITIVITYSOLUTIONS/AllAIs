@@ -23,6 +23,36 @@
   // --------------------------------------------------------------------------
   //  1. Entrada
   // --------------------------------------------------------------------------
+  function runCalmIntro(finish) {
+    const layer = document.createElement("div");
+    layer.className = "fx-intro-layer is-calm";
+    layer.setAttribute("aria-hidden", "true");
+    const halo = document.createElement("div");
+    halo.className = "fx-intro-halo";
+    const logo = new Image();
+    logo.className = "fx-intro-logo";
+    logo.alt = "";
+    logo.decoding = "async";
+    logo.src = "/assets/allais-logo-lockup.png";
+    layer.append(halo, logo);
+    document.body.append(layer);
+    requestAnimationFrame(() => layer.classList.add("is-logo"));
+
+    let done = false;
+    const leave = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      layer.classList.add("is-leaving");
+      finish();
+      window.removeEventListener("keydown", leave);
+      setTimeout(() => layer.remove(), 650);
+    };
+    const timer = setTimeout(leave, 1500);
+    layer.addEventListener("pointerdown", leave);
+    window.addEventListener("keydown", leave);
+  }
+
   // Secuencia (segundos): lluvia en dos profundidades -> caen los nombres de
   // los modelos entre la lluvia -> destello, onda y estallido de chispas con la
   // lluvia abriéndose -> logo pequeño y breve -> salida con acercamiento.
@@ -31,7 +61,9 @@
     const root = document.documentElement;
     if (!root.classList.contains("fx-intro")) return;
     const finish = () => root.classList.remove("fx-intro");
-    if (reduced()) { finish(); return; }
+    // Con "reducir movimiento" activado (ajuste del sistema) no hay lluvia ni
+    // destellos: solo el logo apareciendo y saliendo, sin desplazamientos.
+    if (reduced()) { runCalmIntro(finish); return; }
 
     const BG = "#08070f";
     const layer = document.createElement("div");

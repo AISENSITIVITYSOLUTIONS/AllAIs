@@ -58,13 +58,15 @@
         } catch (error) { document.documentElement.dataset.theme = "dark"; }
       })();
       // Entrada animada: en cada carga de la app, para que el efecto sea reconocible.
-      // No corre en regresos de pago o de inicio de sesión, ni con "reducir movimiento".
+      // No corre en regresos de pago o de inicio de sesión. Con "reducir movimiento"
+      // fx.js muestra una versión serena en lugar de omitirla.
       (function () {
         try {
           if (/[?&](oobCode|apiKey|mode|plan|preapproval_id|collection_status|status|payment_id)=/.test(location.search)) return;
-          if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
           document.documentElement.classList.add("fx-intro");
-        } catch (error) { /* sin matchMedia: sin entrada */ }
+          // Respaldo: si fx.js no cargara, la app se destapa sola.
+          setTimeout(function () { document.documentElement.classList.remove("fx-intro"); }, 8000);
+        } catch (error) { /* sin entrada */ }
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -74,7 +76,7 @@
     <link rel="stylesheet" href="/tour.css?v=3" />
     <link rel="stylesheet" href="/compare.css?v=4" />
     <link rel="stylesheet" href="/plan-gate.css?v=3" />
-    <link rel="stylesheet" href="/ultra.css?v=3" />
+    <link rel="stylesheet" href="/ultra.css?v=5" />
   </head>
   <body class="is-empty">
     <a class="skip-link" href="#promptInput">Ir al cuadro de escritura</a>
@@ -320,7 +322,7 @@
     <script type="module" src="/auth.js?v=42"></script>
     <script type="module" src="/billing.js?v=14"></script>
     <script defer src="/plan-gate.js?v=4"></script>
-    <script defer src="/fx.js?v=4"></script>
+    <script defer src="/fx.js?v=5"></script>
     <script defer src="/app.js?v=74"></script>
     <script defer src="/tour-demo-data.js?v=1"></script>
     <script defer src="/tour.js?v=4"></script>

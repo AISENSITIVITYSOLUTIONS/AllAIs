@@ -143,19 +143,22 @@
 
   const css = `
 .promo-bar{position:sticky;top:0;z-index:9999;display:flex;align-items:center;justify-content:center;gap:10px;
-  padding:6px 38px 6px 12px;font:500 13px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:#E6EEFA;
-  background:linear-gradient(90deg,#0A1628 0%,#11284A 50%,#0A1628 100%);border-bottom:1px solid rgba(96,165,250,.25);
+  padding:calc(6px + env(safe-area-inset-top,0px)) 38px 6px 12px;font:500 13px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:#EDEBFF;
+  background:linear-gradient(90deg,#08070F 0%,#1A1638 50%,#08070F 100%);border-bottom:1px solid rgba(139,124,255,.28);
   box-shadow:0 2px 10px rgba(0,0,0,.25);flex-wrap:wrap}
 .promo-bar__short{display:none}
-.promo-bar b{color:#93C5FD;font-weight:700}
+.promo-bar b{color:#B9AFFF;font-weight:700}
 .promo-bar__seats{white-space:nowrap;font-weight:700;color:#FDE68A}
 .promo-bar__clock{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700;color:#FDE68A;letter-spacing:.02em}
-.promo-bar__cta{color:#0A1628;background:#93C5FD;border-radius:999px;padding:3px 10px;font-weight:700;text-decoration:none;white-space:nowrap}
-.promo-bar__cta:hover{background:#BFDBFE}
-.promo-bar__x{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:#9FB3CF;
+.promo-bar__cta{color:#0B0A14;background:#A79BFF;border-radius:999px;padding:3px 10px;font-weight:700;text-decoration:none;white-space:nowrap}
+.promo-bar__cta:hover{background:#C3BAFF}
+.promo-bar__x{position:absolute;right:8px;bottom:5px;background:none;border:0;color:#A9A6C7;
   font-size:16px;line-height:1;cursor:pointer;padding:4px}
 body.has-promo .app-shell{height:calc(100vh - var(--promo-h,0px));height:calc(100dvh - var(--promo-h,0px))}
-@media (max-width:560px){.promo-bar{font-size:12px;gap:6px;flex-wrap:nowrap;padding-right:30px}.promo-bar__long,.promo-bar__sep{display:none}.promo-bar__short{display:inline}.promo-bar__cta{padding:3px 8px}}`;
+@media (max-width:560px){.promo-bar{font-size:12px;gap:6px;flex-wrap:nowrap;justify-content:flex-start;padding-right:30px;overflow:hidden}
+  .promo-bar>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+  .promo-bar__long,.promo-bar__sep,.promo-bar__ends,.promo-bar__rocket{display:none}.promo-bar__short{display:inline}
+  .promo-bar__seats,.promo-bar__clock{flex:none}.promo-bar__cta{padding:3px 8px;margin-left:auto;flex:none}}`;
 
   function pad(n) { return String(n).padStart(2, "0"); }
   function fmt(ms) {
@@ -174,8 +177,8 @@ body.has-promo .app-shell{height:calc(100vh - var(--promo-h,0px));height:calc(10
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", FOUNDER ? "Precio fundador" : "Promoción de lanzamiento");
     bar.innerHTML =
-      `<span>🚀 <span class="promo-bar__long">${t.msg}</span><span class="promo-bar__short">${t.short}</span></span><span class="promo-bar__seats" hidden></span><span class="promo-bar__sep" aria-hidden="true">·</span>` +
-      `<span>${t.ends} <span class="promo-bar__clock" aria-live="off"></span></span>` +
+      `<span><span class="promo-bar__rocket">🚀 </span><span class="promo-bar__long">${t.msg}</span><span class="promo-bar__short">${t.short}</span></span><span class="promo-bar__seats" hidden></span><span class="promo-bar__sep" aria-hidden="true">·</span>` +
+      `<span><span class="promo-bar__ends">${t.ends} </span><span class="promo-bar__clock" aria-live="off"></span></span>` +
       `<a class="promo-bar__cta" href="${PRICING_URL}" data-track-cta="primary" data-cta-source="promo_bar" data-cta-location="countdown">${t.cta}</a>` +
       `<button type="button" class="promo-bar__x" aria-label="${t.close}">×</button>`;
     document.body.prepend(bar);

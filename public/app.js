@@ -2176,6 +2176,14 @@ function showStreamingText(pendingMessage, text) {
   const content = pendingMessage.querySelector(".message-content");
   if (!content) return;
   pendingMessage.classList.add("streaming");
+  // Efecto de decodificación (fx.js); sin el módulo, el texto se muestra tal cual.
+  if (window.AllAIsFX?.decode) {
+    window.AllAIsFX.decode(content, text, {
+      alive: () => pendingMessage.isConnected && pendingMessage.classList.contains("streaming"),
+      onTick: scrollConversationToEnd
+    });
+    return;
+  }
   content.textContent = text;
   scrollConversationToEnd();
 }
@@ -2498,7 +2506,9 @@ function renderOpenRouterOptions() {
 }
 
 function resizePromptInput() {
-  const maxHeight = Math.min(300, Math.round(window.innerHeight * 0.42));
+  // En teléfono el cuadro crece poco: la respuesta conserva la pantalla.
+  const compact = window.matchMedia?.("(max-width: 640px)").matches;
+  const maxHeight = compact ? 132 : Math.min(300, Math.round(window.innerHeight * 0.42));
   elements.promptInput.style.height = "auto";
   elements.promptInput.style.height = `${Math.min(elements.promptInput.scrollHeight, maxHeight)}px`;
   elements.promptInput.style.overflowY = elements.promptInput.scrollHeight > maxHeight ? "auto" : "hidden";

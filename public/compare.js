@@ -145,6 +145,7 @@
     // reactiva, pero no se renderiza ningún elemento para ella.
     const oldNote = document.getElementById("compareQuotaNote");
     if (oldNote) oldNote.remove();
+    window.AllAIsFX?.syncSummary?.();
   }
 
   function toggleModel(id) {
@@ -170,6 +171,7 @@
     const single = document.getElementById("selectedProviderNote");
     if (single) single.style.display = on ? "none" : "";
     document.body.classList.toggle("compare-mode", on);
+    window.AllAIsFX?.syncSummary?.();
   }
 
   // --------------------------------------------------------------------------
@@ -264,8 +266,12 @@
     const col = ev.provider ? block.byId[ev.provider] : null;
     if (ev.t === "delta" && col) {
       col.text += ev.text || "";
-      col.bodyEl.innerHTML = renderText(col.text) + '<span class="compare-caret"></span>';
-      scrollInto(block.el);
+      if (window.AllAIsFX?.decode) {
+        window.AllAIsFX.decode(col.bodyEl, col.text, { render: renderText, alive: () => !col.done, onTick: () => scrollInto(block.el) });
+      } else {
+        col.bodyEl.innerHTML = renderText(col.text) + '<span class="compare-caret"></span>';
+        scrollInto(block.el);
+      }
     } else if (ev.t === "done" && col) {
       col.text = ev.answer != null ? ev.answer : col.text;
       finishCol(col, col.text, false, ev.elapsedMs);
@@ -366,6 +372,7 @@
 
   function finishCol(col, text, isError, elapsedMs) {
     col.done = true;
+    window.AllAIsFX?.stopDecode?.(col.bodyEl);
     col.colEl.classList.add("is-done");
     col.colEl.classList.toggle("is-error", !!isError);
     col.bodyEl.innerHTML = isError

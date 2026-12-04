@@ -352,19 +352,20 @@
   user-select: none;
 }
 
-/* Entrada: mientras fx.js arma la animación se cubre la app; si el módulo no
-   llegara a cargar, la cubierta se retira sola. */
+/* Mientras dura la entrada se cubre la app y se retienen el diálogo de acceso
+   y la guía, que se dibujan por encima de todo. El respaldo que retira la clase
+   pase lo que pase vive en el script de index.html. */
 html.fx-intro body::before {
   content: "";
   position: fixed;
   inset: 0;
   z-index: 10000;
   background: #08070f;
-  animation: fx-intro-failsafe 0.4s ease 7s forwards;
 }
 
-@keyframes fx-intro-failsafe {
-  to { opacity: 0; visibility: hidden; }
+html.fx-intro dialog[open],
+html.fx-intro .allais-tour-root {
+  visibility: hidden;
 }
 
 .fx-intro-layer {
@@ -468,21 +469,35 @@ html.fx-intro body::before {
   to { opacity: 1; transform: translateY(3px) scale(1.035); }
 }
 
-/* El diálogo de acceso y la guía viven por encima de todo: se retienen mientras
-   dura la entrada (con tope de tiempo, por si fx.js no cargara). */
-html.fx-intro dialog[open],
-html.fx-intro dialog[open]::backdrop,
-html.fx-intro .allais-tour-root {
-  animation: fx-intro-hold 7s step-end;
-}
-
-@keyframes fx-intro-hold {
-  0%, 99% { visibility: hidden; }
-  100% { visibility: visible; }
-}
-
 /* El contenedor «pensando» es flex (para los tres puntos); al llegar texto debe
    fluir como párrafo para que la cola de caracteres siga a la última palabra. */
 .message.pending.streaming .message-content {
   display: block;
+}
+
+/* Versión serena de la entrada, para quien pide reducir el movimiento:
+   sin lluvia, sin destellos ni desplazamientos; solo aparece y se va. */
+.fx-intro-layer.is-calm .fx-intro-logo {
+  animation: none;
+  transition: opacity 0.55s ease;
+}
+
+.fx-intro-layer.is-calm.is-logo .fx-intro-logo {
+  opacity: 1;
+}
+
+.fx-intro-layer.is-calm .fx-intro-halo {
+  transform: translate(-50%, -50%) scale(1);
+  transition: opacity 0.55s ease;
+  animation: none;
+}
+
+.fx-intro-layer.is-calm.is-logo .fx-intro-halo {
+  opacity: 1;
+}
+
+.fx-intro-layer.is-calm,
+.fx-intro-layer.is-calm.is-leaving {
+  transform: none;
+  transition: opacity 0.6s ease;
 }

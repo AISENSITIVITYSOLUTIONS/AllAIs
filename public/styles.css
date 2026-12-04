@@ -314,31 +314,8 @@ img {
 .brand-lockup {
   display: block;
   width: 100%;
-  max-width: 226px;
+  max-width: 180px;
   height: auto;
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    black 14%,
-    black 78%,
-    transparent 100%
-  ),
-    linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-size: 100% 100%;
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    black 14%,
-    black 78%,
-    transparent 100%
-  ),
-    linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%);
-  mask-composite: intersect;
-  mask-repeat: no-repeat;
-  mask-size: 100% 100%;
-  mix-blend-mode: screen;
 }
 
 .brand-mark {
@@ -2322,7 +2299,10 @@ img {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: #fff;
+  padding: 4px;
+  box-sizing: border-box;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
 }
 
 .auth-card h2 {

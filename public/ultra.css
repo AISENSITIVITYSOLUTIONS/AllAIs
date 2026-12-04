@@ -395,12 +395,15 @@ html.fx-intro body::before {
   pointer-events: none;
 }
 
+/* Con el destello la lluvia se abre hacia el espectador. */
 .fx-intro-rain {
-  transition: opacity 0.8s ease;
+  transform-origin: 50% 50%;
+  transition: opacity 0.9s ease, transform 1.1s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .fx-intro-layer.is-logo .fx-intro-rain {
-  opacity: 0.42;
+  opacity: 0.5;
+  transform: scale(1.45);
 }
 
 /* Resplandor detrás del logo: aparece con el destello y respira. */
@@ -408,10 +411,10 @@ html.fx-intro body::before {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: min(120vw, 820px);
-  height: min(70vw, 480px);
+  width: min(84vw, 460px);
+  height: min(48vw, 260px);
   transform: translate(-50%, -50%) scale(0.6);
-  background: radial-gradient(closest-side, rgba(110, 96, 255, 0.42), rgba(46, 230, 214, 0.1) 55%, transparent 100%);
+  background: radial-gradient(closest-side, rgba(110, 96, 255, 0.3), rgba(46, 230, 214, 0.08) 55%, transparent 100%);
   opacity: 0;
   pointer-events: none;
 }
@@ -431,7 +434,7 @@ html.fx-intro body::before {
 
 .fx-intro-logo {
   position: relative;
-  width: min(88vw, 620px);
+  width: min(50vw, 300px);
   height: auto;
   opacity: 0;
   /* El PNG trae fondo marino: se funde con el fondo y se desvanecen los bordes. */

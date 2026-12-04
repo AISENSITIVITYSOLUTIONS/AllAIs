@@ -1,8 +1,8 @@
 /*
  * AllAIs — efectos de interfaz
  * ============================
- * 1) Entrada: lluvia de caracteres que arma el logo de AllAIs, con destello,
- *    barrido de luz y chispas.
+ * 1) Entrada: lluvia de caracteres con los nombres de los modelos, destello,
+ *    onda y chispas; el logo de AllAIs firma el final, pequeño y breve.
  *    Una vez por sesión; se omite con «reducir movimiento» y en los regresos
  *    de pago o de inicio de sesión. Un toque la salta.
  * 2) Decodificación: el texto que llega por streaming se revela con una cola
@@ -23,9 +23,10 @@
   // --------------------------------------------------------------------------
   //  1. Entrada
   // --------------------------------------------------------------------------
-  // Secuencia (segundos): lluvia en dos profundidades -> el logo se arma con
-  // caracteres de arriba abajo -> destello y onda -> logo real con barrido de
-  // luz, chispas y flotación -> salida con acercamiento.
+  // Secuencia (segundos): lluvia en dos profundidades -> caen los nombres de
+  // los modelos entre la lluvia -> destello, onda y estallido de chispas con la
+  // lluvia abriéndose -> logo pequeño y breve -> salida con acercamiento.
+  // El protagonista es el efecto; el logo solo firma el final.
   function runIntro() {
     const root = document.documentElement;
     if (!root.classList.contains("fx-intro")) return;
@@ -54,11 +55,12 @@
     const fx = fxCv.getContext("2d");
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
-    const NEAR = 16, FAR = 11, CELL = 7;
+    const NEAR = 16, FAR = 11, WORD = 22;
+    const NAMES = ["ChatGPT", "Claude", "Gemini", "DeepSeek", "Qwen", "IA"];
     let w = 0, h = 0, near = [], far = [];
     // Geometría del logo en pantalla (coincide con el <img> centrado por CSS).
     let lw = 0, lh = 0, lx = 0, ly = 0;
-    let cells = [], cutout = null, sheen = null, ready = false, failed = false;
+    let words = [], cutout = null, sheen = null, ready = false, failed = false;
 
     const column = (step, min, max) => ({ y: -Math.random() * h * 0.9, v: min + Math.random() * (max - min), row: -1, step });
     const size = () => {
@@ -69,32 +71,19 @@
       rain.fillStyle = BG; rain.fillRect(0, 0, w, h);
       near = Array.from({ length: Math.ceil(w / NEAR) }, () => column(NEAR, 420, 820));
       far = Array.from({ length: Math.ceil(w / FAR) }, () => column(FAR, 150, 330));
-      lw = Math.min(w * 0.88, 620); lh = lw / 2; lx = (w - lw) / 2; ly = (h - lh) / 2;
+      lw = Math.min(w * 0.5, 300); lh = lw / 2; lx = (w - lw) / 2; ly = (h - lh) / 2;
+      // Nombres de modelos que caen en vertical, repartidos a lo ancho.
+      const n = Math.max(4, Math.min(NAMES.length, Math.floor(w / 110) + 2));
+      const order = NAMES.slice(0, n).sort(() => Math.random() - 0.5);
+      words = order.map((text, i) => ({
+        text, x: ((i + 0.5) / n) * w + (Math.random() - 0.5) * 18,
+        y: -text.length * WORD - Math.random() * h * 0.15, v: h * (0.62 + Math.random() * 0.3), delay: 0.3 + i * 0.16 + Math.random() * 0.1
+      }));
       if (ready) sample();
     };
 
-    // Lee el logo: mosaico de celdas con su color y silueta para el barrido de luz.
+    // Silueta del logo (canal alfa a partir de la luminosidad) para el barrido de luz.
     function sample() {
-      const cols = Math.max(8, Math.round(lw / CELL)), rows = Math.max(4, Math.round(lh / CELL));
-      const tiny = document.createElement("canvas");
-      tiny.width = cols; tiny.height = rows;
-      const tc = tiny.getContext("2d", { willReadFrequently: true });
-      tc.drawImage(logo, 0, 0, cols, rows);
-      const px = tc.getImageData(0, 0, cols, rows).data;
-      cells = [];
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const i = (r * cols + c) * 4, R = px[i], G = px[i + 1], B = px[i + 2];
-          const lum = Math.max(R, G, B);
-          if (lum < 70) continue;
-          const k = Math.min(1.9, 255 / lum);
-          cells.push({
-            x: lx + (c + 0.5) * (lw / cols), y: ly + (r + 0.5) * (lh / rows),
-            color: `rgb(${Math.min(255, R * k) | 0},${Math.min(255, G * k) | 0},${Math.min(255, B * k) | 0})`,
-            at: (r / rows) * 0.72 + Math.random() * 0.26, g: glyph()
-          });
-        }
-      }
       const cw = Math.round(lw), ch = Math.round(lh);
       cutout = document.createElement("canvas");
       cutout.width = cw; cutout.height = ch;
@@ -168,50 +157,65 @@
       drawRain(near, dt, `600 ${NEAR}px ${MONO}`, "#d9fffb", "#8b7cff", boost);
 
       fx.clearRect(0, 0, w, h);
+
+      // 1) Los nombres de los modelos caen entre la lluvia.
+      const namesAlpha = u < 0 ? 1 : Math.max(0, 1 - (u - 0.95) / 0.3);
+      if (namesAlpha > 0) {
+        fx.font = `700 ${WORD}px ${MONO}`;
+        fx.textAlign = "center";
+        for (let i = 0; i < words.length; i++) {
+          const wd = words[i];
+          if (t < wd.delay) continue;
+          wd.y += wd.v * dt;
+          const len = wd.text.length;
+          for (let k = 0; k < len; k++) {
+            const y = wd.y + k * WORD;
+            if (y < -WORD || y > h + WORD) continue;
+            const lead = k === len - 1;
+            fx.globalAlpha = namesAlpha * (0.35 + 0.65 * (k / (len - 1 || 1)));
+            fx.shadowColor = "#2ee6d6"; fx.shadowBlur = lead ? 18 : 8;
+            fx.fillStyle = lead ? "#ffffff" : "#bff8f2";
+            fx.fillText(wd.text[k], wd.x, y);
+          }
+        }
+        fx.shadowBlur = 0; fx.textAlign = "start"; fx.globalAlpha = 1;
+      }
       if (u < 0) return;
 
-      // 1) El logo se arma con caracteres, de arriba abajo.
-      const mosaic = u < 1.05 ? 1 : Math.max(0, 1 - (u - 1.05) / 0.45);
-      if (mosaic > 0) {
-        fx.font = `700 ${CELL + 2}px ${MONO}`;
-        fx.textAlign = "center"; fx.textBaseline = "middle";
-        for (let i = 0; i < cells.length; i++) {
-          const c = cells[i], age = u - c.at;
-          if (age < 0) continue;
-          if (Math.random() < 0.12) c.g = glyph();
-          fx.globalAlpha = mosaic * Math.min(1, age / 0.12);
-          fx.fillStyle = age < 0.09 ? "#ffffff" : c.color;
-          fx.fillText(c.g, c.x, c.y);
+      // 2) Destello, onda y estallido; la lluvia se abre (CSS) y firma el logo.
+      if (u >= 1.05 && stage < 1) {
+        stage = 1;
+        layer.classList.add("is-logo");
+        const cx = w / 2, cy = h / 2;
+        for (let n = 0; n < 110; n++) {
+          const a = Math.random() * Math.PI * 2, sp = 140 + Math.random() * Math.max(w, h) * 0.9;
+          sparks.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.8, life: 0, max: 0.5 + Math.random() * 0.7, s: 1 + Math.random() * 2, c: Math.random() < 0.5 ? "#2ee6d6" : (Math.random() < 0.5 ? "#b9afff" : "#ffffff") });
         }
-        fx.textAlign = "start"; fx.textBaseline = "alphabetic";
-        fx.globalAlpha = 1;
       }
-
-      // 2) Destello y onda; entra el logo real.
-      if (u >= 1.05 && stage < 1) { stage = 1; layer.classList.add("is-logo"); }
       if (u >= 1.05 && u < 1.9) {
-        const k = (u - 1.05) / 0.85, cx = w / 2, cy = h / 2, R = Math.max(w, h) * 0.75;
+        const k = (u - 1.05) / 0.85, cx = w / 2, cy = h / 2, R = Math.max(w, h) * 0.85;
         fx.globalCompositeOperation = "lighter";
         const bloom = Math.max(0, 1 - k * 2.2);
         if (bloom > 0) {
-          const g = fx.createRadialGradient(cx, cy, 0, cx, cy, lw * 0.75);
-          g.addColorStop(0, `rgba(190,180,255,${0.5 * bloom})`);
-          g.addColorStop(0.5, `rgba(46,230,214,${0.14 * bloom})`);
+          const g = fx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.6);
+          g.addColorStop(0, `rgba(200,192,255,${0.6 * bloom})`);
+          g.addColorStop(0.45, `rgba(46,230,214,${0.16 * bloom})`);
           g.addColorStop(1, "rgba(0,0,0,0)");
           fx.fillStyle = g; fx.fillRect(0, 0, w, h);
         }
-        fx.strokeStyle = `rgba(139,124,255,${0.7 * (1 - k)})`;
-        fx.lineWidth = 2 + 10 * (1 - k);
-        fx.beginPath(); fx.ellipse(cx, cy, ease(k) * R, ease(k) * R * 0.62, 0, 0, Math.PI * 2); fx.stroke();
-        fx.strokeStyle = `rgba(46,230,214,${0.5 * (1 - k)})`;
-        fx.lineWidth = 1.5;
-        fx.beginPath(); fx.ellipse(cx, cy, ease(k * 0.8) * R, ease(k * 0.8) * R * 0.62, 0, 0, Math.PI * 2); fx.stroke();
+        for (let n = 0; n < 3; n++) {
+          const kk = Math.max(0, k - n * 0.12);
+          if (kk <= 0) continue;
+          fx.strokeStyle = n === 1 ? `rgba(46,230,214,${0.55 * (1 - kk)})` : `rgba(139,124,255,${0.7 * (1 - kk)})`;
+          fx.lineWidth = n === 0 ? 2 + 9 * (1 - kk) : 1.5;
+          fx.beginPath(); fx.arc(cx, cy, ease(kk) * R, 0, Math.PI * 2); fx.stroke();
+        }
         fx.globalCompositeOperation = "source-over";
       }
 
-      // 3) Barrido de luz sobre la silueta (dos pasadas) y chispas que suben.
-      if (u >= 1.2 && cutout) {
-        const pass = u < 2.0 ? (u - 1.2) / 0.7 : (u - 2.15) / 0.8;
+      // 3) Un barrido de luz sobre el logo y las chispas del estallido.
+      if (u >= 1.25 && cutout) {
+        const pass = (u - 1.25) / 0.6;
         if (pass > 0 && pass < 1) {
           const sc = sheen.getContext("2d"), cw = sheen.width, ch = sheen.height;
           const bx = -0.35 * cw + pass * 1.7 * cw, bw = cw * 0.22;
@@ -225,14 +229,8 @@
           sc.globalCompositeOperation = "destination-in";
           sc.drawImage(cutout, 0, 0);
           fx.globalCompositeOperation = "lighter";
-          fx.drawImage(sheen, lx, ly + Math.sin(u * 2.1) * 3, lw, lh);
+          fx.drawImage(sheen, lx, ly, lw, lh);
           fx.globalCompositeOperation = "source-over";
-        }
-      }
-      if (u >= 1.05 && u < 2.5 && cells.length) {
-        for (let n = 0; n < 3; n++) {
-          const c = cells[(Math.random() * cells.length) | 0];
-          sparks.push({ x: c.x, y: c.y, vx: (Math.random() - 0.5) * 34, vy: -(26 + Math.random() * 70), life: 0, max: 0.7 + Math.random() * 0.8, s: 1 + Math.random() * 1.6, c: Math.random() < 0.5 ? "#2ee6d6" : (Math.random() < 0.5 ? "#b9afff" : "#ffffff") });
         }
       }
       if (sparks.length) {
@@ -241,17 +239,18 @@
           const p = sparks[i];
           p.life += dt;
           if (p.life >= p.max) { sparks.splice(i, 1); continue; }
-          p.x += p.vx * dt; p.y += p.vy * dt; p.vy -= 18 * dt;
+          p.x += p.vx * dt; p.y += p.vy * dt;
+          p.vx *= 1 - 1.6 * dt; p.vy *= 1 - 1.6 * dt;
           fx.globalAlpha = 1 - p.life / p.max;
           fx.fillStyle = p.c;
-          fx.fillRect(p.x, p.y, p.s, p.s);
+          fx.fillRect(p.x, p.y, p.s * 2.5, p.s);
         }
         fx.globalAlpha = 1;
         fx.globalCompositeOperation = "source-over";
       }
 
       // 4) Salida.
-      if (u >= 3.0) leave();
+      if (u >= 2.15) leave();
     };
     raf = requestAnimationFrame(frame);
 

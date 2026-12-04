@@ -10,11 +10,11 @@
 
       gtag('config', 'G-N00TZN76TS');
     </script>
-    <script src="/promo.js?v=5"></script>
+    <script src="/promo.js?v=6"></script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="AllAIs de NNI: una sola interfaz profesional para trabajar con ChatGPT, Claude, Gemini y DeepSeek sin exponer claves privadas." />
-    <meta name="theme-color" content="#08070F" />
+    <meta name="theme-color" content="#06080c" />
     <title>AllAIs | NNI</title>
     <link rel="canonical" href="https://allais.nni.ai/" />
 
@@ -78,12 +78,13 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" />
-    <link rel="stylesheet" href="/styles.css?v=67" />
-    <link rel="stylesheet" href="/tour.css?v=3" />
-    <link rel="stylesheet" href="/compare.css?v=5" />
-    <link rel="stylesheet" href="/plan-gate.css?v=3" />
-    <link rel="stylesheet" href="/ultra.css?v=7" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" />
+    <link rel="stylesheet" href="/styles.css?v=68" />
+    <link rel="stylesheet" href="/tour.css?v=4" />
+    <link rel="stylesheet" href="/compare.css?v=6" />
+    <link rel="stylesheet" href="/plan-gate.css?v=4" />
+    <link rel="stylesheet" href="/ultra.css?v=8" />
+    <link rel="stylesheet" href="/home.css?v=1" />
   </head>
   <body class="is-empty">
     <a class="skip-link" href="#promptInput">Ir al cuadro de escritura</a>
@@ -201,7 +202,16 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" /><path d="M5 19h14" /></svg>
               <span class="install-cta-label">Instalar en tu teléfono</span>
             </button>
-            <h1 id="heroTitle">¿Qué quieres hacer?</h1>
+            <h1 id="heroTitle">Lo <span class="rep">repetitivo</span> <span class="l2">se vuelve <span class="morph" data-word="automático"><span class="w">automático</span></span>.</span></h1>
+
+            <div class="auto-engine" id="autoEngine" aria-hidden="true">
+              <div class="ae-chip ae-in"><span class="ae-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg></span><span class="ae-t"></span><span class="ae-m"></span></div>
+              <span class="ae-flow"></span>
+              <div class="ae-hub"><svg class="ae-ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" /><circle class="ae-arc" cx="50" cy="50" r="46" /></svg><b>AllAIs</b><small class="ae-model">Claude</small></div>
+              <span class="ae-flow"></span>
+              <div class="ae-chip ae-out"><span class="ae-ic"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span><span class="ae-t"></span><span class="ae-m"></span></div>
+            </div>
+            <p class="ae-saved" aria-live="off"><span class="ae-saved-k">Tiempo devuelto a tu equipo</span> <b id="aeSaved">0 h 00 min</b></p>
 
             <div class="hero-modes" id="heroModes" role="group" aria-label="Formas de trabajar">
               <button type="button" class="hero-mode" id="heroModeSingle" data-mode="single">
@@ -335,11 +345,12 @@
     </div>
 
     <script type="module" src="/auth.js?v=42"></script>
-    <script type="module" src="/billing.js?v=14"></script>
+    <script type="module" src="/billing.js?v=15"></script>
     <script defer src="/plan-gate.js?v=4"></script>
     <script defer src="/read.js?v=1"></script>
-    <script defer src="/fx.js?v=8"></script>
-    <script defer src="/app.js?v=74"></script>
+    <script defer src="/fx.js?v=9"></script>
+    <script defer src="/app.js?v=75"></script>
+    <script defer src="/home.js?v=1"></script>
     <script defer src="/tour-demo-data.js?v=1"></script>
     <script defer src="/tour.js?v=4"></script>
     <script defer src="/compare.js?v=4"></script>

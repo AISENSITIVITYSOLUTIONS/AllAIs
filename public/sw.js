@@ -2,7 +2,7 @@
 // No guarda en caché la app ni las respuestas de la API: cada visita usa la versión
 // publicada (los archivos ya llevan ?v= y Hosting controla su caché), así un deploy
 // nunca deja a nadie con una versión vieja.
-const OFFLINE_CACHE = "allais-offline-v1";
+const OFFLINE_CACHE = "allais-offline-v2";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {

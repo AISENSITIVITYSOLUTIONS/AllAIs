@@ -33,7 +33,7 @@
     logo.className = "fx-intro-logo";
     logo.alt = "";
     logo.decoding = "async";
-    logo.src = "/assets/allais-logo-lockup.png";
+    logo.src = "/assets/allais-logo-lockup-v2.png";
     layer.append(halo, logo);
     document.body.append(layer);
     requestAnimationFrame(() => layer.classList.add("is-logo"));
@@ -56,7 +56,8 @@
   // Secuencia (segundos): lluvia en dos profundidades -> caen los nombres de
   // los modelos entre la lluvia -> destello, onda y estallido de chispas con la
   // lluvia abriéndose -> logo pequeño y breve -> salida con acercamiento.
-  // El protagonista es el efecto; el logo solo firma el final.
+  // El protagonista es el efecto; el logo solo firma el final, sobrio y sin
+  // adornos encima (el barrido de luz se retiró por recargar la imagen).
   function runIntro() {
     const root = document.documentElement;
     if (!root.classList.contains("fx-intro")) return;
@@ -77,7 +78,7 @@
     logo.className = "fx-intro-logo";
     logo.alt = "";
     logo.decoding = "async";
-    logo.src = "/assets/allais-logo-lockup.png";
+    logo.src = "/assets/allais-logo-lockup-v2.png";
     const fxCv = document.createElement("canvas");
     fxCv.className = "fx-intro-fx";
     layer.append(rainCv, halo, logo, fxCv);
@@ -92,7 +93,14 @@
     let w = 0, h = 0, near = [], far = [];
     // Geometría del logo en pantalla (coincide con el <img> centrado por CSS).
     let lw = 0, lh = 0, lx = 0, ly = 0;
-    let words = [], cutout = null, sheen = null, ready = false, failed = false;
+    let words = [], ready = false, failed = false;
+
+    // Geometría del logo en pantalla; debe coincidir con el <img> que centra el CSS.
+    const geom = () => {
+      lw = Math.min(w * 0.44, 260);
+      lh = lw * (logo.naturalWidth ? logo.naturalHeight / logo.naturalWidth : 0.42);
+      lx = (w - lw) / 2; ly = (h - lh) / 2;
+    };
 
     const column = (step, min, max) => ({ y: -Math.random() * h * 0.9, v: min + Math.random() * (max - min), row: -1, step });
     const size = () => {
@@ -103,7 +111,7 @@
       rain.fillStyle = BG; rain.fillRect(0, 0, w, h);
       near = Array.from({ length: Math.ceil(w / NEAR) }, () => column(NEAR, 420, 820));
       far = Array.from({ length: Math.ceil(w / FAR) }, () => column(FAR, 150, 330));
-      lw = Math.min(w * 0.5, 300); lh = lw / 2; lx = (w - lw) / 2; ly = (h - lh) / 2;
+      geom();
       // Nombres de modelos que caen en vertical, repartidos a lo ancho.
       const n = Math.max(4, Math.min(NAMES.length, Math.floor(w / 110) + 2));
       const order = NAMES.slice(0, n).sort(() => Math.random() - 0.5);
@@ -111,30 +119,13 @@
         text, x: ((i + 0.5) / n) * w + (Math.random() - 0.5) * 18,
         y: -text.length * WORD - Math.random() * h * 0.15, v: h * (0.62 + Math.random() * 0.3), delay: 0.3 + i * 0.16 + Math.random() * 0.1
       }));
-      if (ready) sample();
+
     };
 
-    // Silueta del logo (canal alfa a partir de la luminosidad) para el barrido de luz.
-    function sample() {
-      const cw = Math.round(lw), ch = Math.round(lh);
-      cutout = document.createElement("canvas");
-      cutout.width = cw; cutout.height = ch;
-      const cc = cutout.getContext("2d", { willReadFrequently: true });
-      cc.drawImage(logo, 0, 0, cw, ch);
-      const img = cc.getImageData(0, 0, cw, ch), d = img.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const lum = Math.max(d[i], d[i + 1], d[i + 2]);
-        const a = Math.max(0, Math.min(1, (lum - 60) / 110));
-        d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = a * a * 255;
-      }
-      cc.putImageData(img, 0, 0);
-      sheen = document.createElement("canvas");
-      sheen.width = cw; sheen.height = ch;
-    }
-    logo.addEventListener("load", () => { try { ready = true; sample(); } catch (_e) { failed = true; } }, { once: true });
+    logo.addEventListener("load", () => { ready = true; geom(); }, { once: true });
     logo.addEventListener("error", () => { failed = true; }, { once: true });
     size();
-    if (logo.complete && logo.naturalWidth && !ready) { try { ready = true; sample(); } catch (_e) { failed = true; } }
+    if (logo.complete && logo.naturalWidth && !ready) { ready = true; geom(); }
     window.addEventListener("resize", size);
 
     const sparks = [];
@@ -245,26 +236,7 @@
         fx.globalCompositeOperation = "source-over";
       }
 
-      // 3) Un barrido de luz sobre el logo y las chispas del estallido.
-      if (u >= 1.25 && cutout) {
-        const pass = (u - 1.25) / 0.6;
-        if (pass > 0 && pass < 1) {
-          const sc = sheen.getContext("2d"), cw = sheen.width, ch = sheen.height;
-          const bx = -0.35 * cw + pass * 1.7 * cw, bw = cw * 0.22;
-          sc.globalCompositeOperation = "source-over";
-          sc.clearRect(0, 0, cw, ch);
-          const g = sc.createLinearGradient(bx - bw, 0, bx + bw, ch * 0.5);
-          g.addColorStop(0, "rgba(255,255,255,0)");
-          g.addColorStop(0.5, "rgba(255,255,255,0.85)");
-          g.addColorStop(1, "rgba(255,255,255,0)");
-          sc.fillStyle = g; sc.fillRect(0, 0, cw, ch);
-          sc.globalCompositeOperation = "destination-in";
-          sc.drawImage(cutout, 0, 0);
-          fx.globalCompositeOperation = "lighter";
-          fx.drawImage(sheen, lx, ly, lw, lh);
-          fx.globalCompositeOperation = "source-over";
-        }
-      }
+      // 3) Chispas del estallido.
       if (sparks.length) {
         fx.globalCompositeOperation = "lighter";
         for (let i = sparks.length - 1; i >= 0; i--) {

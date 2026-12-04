@@ -435,19 +435,9 @@ html.fx-intro .allais-tour-root {
 
 .fx-intro-logo {
   position: relative;
-  width: min(50vw, 300px);
+  width: min(44vw, 260px);
   height: auto;
   opacity: 0;
-  /* El PNG trae fondo marino: se funde con el fondo y se desvanecen los bordes. */
-  mix-blend-mode: screen;
-  -webkit-mask-image:
-    linear-gradient(to right, transparent 0%, #000 9%, #000 91%, transparent 100%),
-    linear-gradient(to bottom, transparent 4%, #000 24%, #000 70%, transparent 92%);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(to right, transparent 0%, #000 9%, #000 91%, transparent 100%),
-    linear-gradient(to bottom, transparent 4%, #000 24%, #000 70%, transparent 92%);
-  mask-composite: intersect;
   will-change: transform, opacity, filter;
 }
 

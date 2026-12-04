@@ -48,7 +48,17 @@
   --lattice: rgba(23, 50, 77, 0.16);
   --sidebar-w: 288px;
   --column-w: 780px;
+
+  /* Lectura para cualquier dispositivo: el tamaño base sigue al ancho de la
+     pantalla y --read-scale es el ajuste que elige la persona. */
+  --read-size: clamp(16px, 0.86rem + 0.5vw, 19px);
+  --read-scale: 1;
+  --read-measure: 74ch;
 }
+
+:root[data-read="s"] { --read-scale: 0.9; }
+:root[data-read="m"] { --read-scale: 1; }
+:root[data-read="l"] { --read-scale: 1.16; }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -1159,6 +1169,7 @@ img {
 
 .message.user .bubble {
   max-width: min(88%, 620px);
+  font-size: calc(var(--read-size) * var(--read-scale) * 0.88);
   padding: 12px 46px 12px 16px;
   border-radius: 16px 16px 4px 16px;
   background: var(--user-bubble);
@@ -1189,11 +1200,17 @@ img {
 }
 
 .message.assistant .message-content {
+  max-width: var(--read-measure);
   color: var(--ink);
   font-family: var(--font-read);
-  font-size: 18px;
-  line-height: 1.62;
+  font-size: calc(var(--read-size) * var(--read-scale));
+  line-height: 1.68;
   font-optical-sizing: auto;
+  overflow-wrap: break-word;
+}
+
+.message.assistant .message-content p {
+  text-wrap: pretty;
 }
 
 .message.assistant .message-content > :first-child {
@@ -1216,16 +1233,16 @@ img {
 }
 
 .message.assistant .message-content h3 {
-  font-size: 22px;
+  font-size: 1.22em;
 }
 
 .message.assistant .message-content h4 {
-  font-size: 18px;
+  font-size: 1.05em;
 }
 
 .message.assistant .message-content h5,
 .message.assistant .message-content h6 {
-  font-size: 16px;
+  font-size: 0.95em;
 }
 
 .message.assistant .message-content ul,
@@ -1248,6 +1265,45 @@ img {
 
 .message-content strong {
   font-weight: 600;
+}
+
+/* Código y tablas: se desplazan dentro de la columna en vez de estirarla. */
+.message.assistant .message-content pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  font-size: 0.82em;
+  line-height: 1.5;
+}
+
+.message.assistant .message-content pre code {
+  padding: 0;
+  background: none;
+  font-size: 1em;
+}
+
+.message.assistant .message-content table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-family: var(--font-ui);
+  font-size: 0.86em;
+}
+
+.message.assistant .message-content th,
+.message.assistant .message-content td {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+
+.message.assistant .message-content img {
+  max-width: 100%;
+  height: auto;
 }
 
 .message-content code {
@@ -2091,10 +2147,6 @@ img {
     width: 44px;
     padding: 0;
     justify-content: center;
-  }
-
-  .message.assistant .message-content {
-    font-size: 17px;
   }
 
   .message {

@@ -72,15 +72,65 @@
 
 /* ---------- Preferencias en el panel lateral (solo teléfono) --------------- */
 
-.panel-prefs {
-  display: none;
-}
-
+/* Panel de preferencias del menú lateral: lectura siempre, idioma y tema en
+   teléfono (en pantallas grandes viven en la barra superior). */
 .prefs-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.prefs-row + .prefs-row {
+  margin-top: 8px;
+}
+
+.prefs-mobile {
+  display: none;
+}
+
+.prefs-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.read-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.read-step {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 38px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-3);
+  font-family: var(--font-read);
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.read-step:hover {
+  color: var(--ink);
+}
+
+.read-step.is-on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.read-step:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .panel-prefs .language-button {
@@ -105,8 +155,8 @@
     display: none;
   }
 
-  .panel-prefs {
-    display: block;
+  .prefs-mobile {
+    display: flex;
   }
 
   .composer-dock {

@@ -1,0 +1,33 @@
+# Publica el sitio en Firebase Hosting cada vez que algo entra a main.
+# Requiere el secreto FIREBASE_SERVICE_ACCOUNT_ALLAIS_NNI (ver README-deploy.md).
+# Solo publica Hosting; las funciones se despliegan aparte, como hasta ahora.
+name: Desplegar a Firebase Hosting
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "public/**"
+      - "firebase.json"
+      - ".github/workflows/deploy-hosting.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: hosting-live
+  cancel-in-progress: true
+
+jobs:
+  desplegar:
+    name: Hosting (allais-nni)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@v4
+
+      - name: Publicar en el canal live
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ALLAIS_NNI }}
+          projectId: allais-nni
+          channelId: live

@@ -57,15 +57,14 @@
           document.documentElement.dataset.theme = saved === "light" ? "light" : "dark";
         } catch (error) { document.documentElement.dataset.theme = "dark"; }
       })();
-      // Entrada animada: una vez por sesión; nunca en regresos de pago o de inicio de sesión.
+      // Entrada animada: en cada carga de la app, para que el efecto sea reconocible.
+      // No corre en regresos de pago o de inicio de sesión, ni con "reducir movimiento".
       (function () {
         try {
-          if (sessionStorage.getItem("allais_intro") === "1") return;
-          sessionStorage.setItem("allais_intro", "1");
           if (/[?&](oobCode|apiKey|mode|plan|preapproval_id|collection_status|status|payment_id)=/.test(location.search)) return;
           if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
           document.documentElement.classList.add("fx-intro");
-        } catch (error) { /* sin almacenamiento: sin entrada */ }
+        } catch (error) { /* sin matchMedia: sin entrada */ }
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -321,7 +320,7 @@
     <script type="module" src="/auth.js?v=42"></script>
     <script type="module" src="/billing.js?v=14"></script>
     <script defer src="/plan-gate.js?v=4"></script>
-    <script defer src="/fx.js?v=3"></script>
+    <script defer src="/fx.js?v=4"></script>
     <script defer src="/app.js?v=74"></script>
     <script defer src="/tour-demo-data.js?v=1"></script>
     <script defer src="/tour.js?v=4"></script>

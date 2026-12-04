@@ -57,6 +57,13 @@
           document.documentElement.dataset.theme = saved === "light" ? "light" : "dark";
         } catch (error) { document.documentElement.dataset.theme = "dark"; }
       })();
+      // Tamaño de lectura guardado: se aplica antes de pintar, sin salto.
+      (function () {
+        try {
+          var r = localStorage.getItem("allais_read");
+          if (r === "s" || r === "m" || r === "l") document.documentElement.dataset.read = r;
+        } catch (error) { /* sin almacenamiento */ }
+      })();
       // Entrada animada: en cada carga de la app, para que el efecto sea reconocible.
       // No corre en regresos de pago o de inicio de sesión. Con "reducir movimiento"
       // fx.js muestra una versión serena en lugar de omitirla.
@@ -72,11 +79,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" />
-    <link rel="stylesheet" href="/styles.css?v=66" />
+    <link rel="stylesheet" href="/styles.css?v=67" />
     <link rel="stylesheet" href="/tour.css?v=3" />
-    <link rel="stylesheet" href="/compare.css?v=4" />
+    <link rel="stylesheet" href="/compare.css?v=5" />
     <link rel="stylesheet" href="/plan-gate.css?v=3" />
-    <link rel="stylesheet" href="/ultra.css?v=6" />
+    <link rel="stylesheet" href="/ultra.css?v=7" />
   </head>
   <body class="is-empty">
     <a class="skip-link" href="#promptInput">Ir al cuadro de escritura</a>
@@ -118,8 +125,16 @@
           <div class="history-list" id="historyList"></div>
         </section>
 
-        <section class="panel panel-prefs" aria-label="Idioma y tema">
-          <div class="prefs-row">
+        <section class="panel panel-prefs" aria-label="Lectura, idioma y tema">
+          <div class="prefs-row prefs-read">
+            <span class="prefs-label">Lectura</span>
+            <div class="read-switch" id="readSwitch" role="radiogroup" aria-label="Tamaño del texto">
+              <button type="button" class="read-step" data-read="s" role="radio" aria-checked="false" aria-label="Texto compacto" tabindex="-1"><span style="font-size: 12px">A</span></button>
+              <button type="button" class="read-step is-on" data-read="m" role="radio" aria-checked="true" aria-label="Texto normal"><span style="font-size: 15px">A</span></button>
+              <button type="button" class="read-step" data-read="l" role="radio" aria-checked="false" aria-label="Texto grande" tabindex="-1"><span style="font-size: 18px">A</span></button>
+            </div>
+          </div>
+          <div class="prefs-row prefs-mobile">
             <div class="language-switch" role="group" aria-label="Idioma">
               <button type="button" class="language-button active" data-lang="es" aria-label="Español" aria-pressed="true">ES</button>
               <button type="button" class="language-button" data-lang="en" aria-label="English" aria-pressed="false">EN</button>
@@ -322,6 +337,7 @@
     <script type="module" src="/auth.js?v=42"></script>
     <script type="module" src="/billing.js?v=14"></script>
     <script defer src="/plan-gate.js?v=4"></script>
+    <script defer src="/read.js?v=1"></script>
     <script defer src="/fx.js?v=8"></script>
     <script defer src="/app.js?v=74"></script>
     <script defer src="/tour-demo-data.js?v=1"></script>

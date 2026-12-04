@@ -151,8 +151,8 @@
 .compare-col-time { margin-left: auto; font-size: 11.5px; color: var(--ink-3); }
 .compare-col-body {
   color: var(--ink-2);
-  font-size: 14px;
-  line-height: 1.55;
+  font-size: calc(var(--read-size) * var(--read-scale) * 0.8);
+  line-height: 1.6;
   white-space: normal;
   word-break: break-word;
   flex: 1;

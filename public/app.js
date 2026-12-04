@@ -208,7 +208,7 @@ const translations = {
     providers: "Modelos conectables",
     platform: "Plataforma",
     platformDescription: "Un gateway profesional para operar modelos de IA sin exponer claves privadas ni perder control del uso.",
-    heroTitle: "¿Qué quieres hacer?",
+    heroTitle: 'Lo <span class="rep">repetitivo</span> <span class="l2">se vuelve <span class="morph" data-word="automático"><span class="w">automático</span></span>.</span>',
     heroModeSingleTitle: 'Usa <span class="hero-hl">un solo</span> modelo',
     heroModeSingleDesc: "Pregunta a la IA de tu preferencia y recibe una respuesta directa.",
     heroModeSingleCta: "Trabajar con un modelo",
@@ -407,7 +407,7 @@ const translations = {
     providers: "Connectable models",
     platform: "Platform",
     platformDescription: "A professional gateway to operate AI models without exposing private keys or losing usage control.",
-    heroTitle: "What do you want to do?",
+    heroTitle: 'The <span class="rep">repetitive</span> <span class="l2">becomes <span class="morph" data-word="automatic"><span class="w">automatic</span></span>.</span>',
     heroModeSingleTitle: 'Use <span class="hero-hl">a single</span> model',
     heroModeSingleDesc: "Ask the AI of your choice and get a direct answer.",
     heroModeSingleCta: "Work with one model",
@@ -606,7 +606,7 @@ const translations = {
     providers: "Modèles connectables",
     platform: "Plateforme",
     platformDescription: "Une passerelle professionnelle pour utiliser des modèles d'IA sans exposer les clés privées ni perdre le contrôle de l'usage.",
-    heroTitle: "Que voulez-vous faire ?",
+    heroTitle: 'Le <span class="rep">répétitif</span> <span class="l2">devient <span class="morph" data-word="automatique"><span class="w">automatique</span></span>.</span>',
     heroModeSingleTitle: 'Utilisez <span class="hero-hl">un seul</span> modèle',
     heroModeSingleDesc: "Posez votre question à l'IA de votre choix et obtenez une réponse directe.",
     heroModeSingleCta: "Travailler avec un modèle",
@@ -955,7 +955,7 @@ function setLanguage(language) {
   renderHistoryList();
   if (elements.platformPanelLabel) elements.platformPanelLabel.textContent = copy.platform;
   if (elements.platformDescription) elements.platformDescription.textContent = copy.platformDescription;
-  if (elements.heroTitle) elements.heroTitle.textContent = copy.heroTitle;
+  if (elements.heroTitle) { elements.heroTitle.innerHTML = copy.heroTitle; document.dispatchEvent(new CustomEvent("allais:hero")); }
   // Hero split (Tarea #5): dos formas de trabajar. Los textos se setean por
   // id porque viven dentro de los botones del hero.
   const setText = (id, value) => { const n = document.getElementById(id); if (n) n.textContent = value; };

@@ -144,15 +144,15 @@
   const css = `
 .promo-bar{position:sticky;top:0;z-index:9999;display:flex;align-items:center;justify-content:center;gap:10px;
   padding:calc(6px + env(safe-area-inset-top,0px)) 38px 6px 12px;font:500 13px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:#EDEBFF;
-  background:linear-gradient(90deg,#08070F 0%,#1A1638 50%,#08070F 100%);border-bottom:1px solid rgba(139,124,255,.28);
+  background:linear-gradient(90deg,#06080c 0%,#1A1638 50%,#06080c 100%);border-bottom:1px solid rgba(59, 130, 246,.28);
   box-shadow:0 2px 10px rgba(0,0,0,.25);flex-wrap:wrap}
 .promo-bar__short{display:none}
-.promo-bar b{color:#B9AFFF;font-weight:700}
+.promo-bar b{color:#7fb0ff;font-weight:700}
 .promo-bar__seats{white-space:nowrap;font-weight:700;color:#FDE68A}
 .promo-bar__clock{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700;color:#FDE68A;letter-spacing:.02em}
-.promo-bar__cta{color:#0B0A14;background:#A79BFF;border-radius:999px;padding:3px 10px;font-weight:700;text-decoration:none;white-space:nowrap}
-.promo-bar__cta:hover{background:#C3BAFF}
-.promo-bar__x{position:absolute;right:8px;bottom:5px;background:none;border:0;color:#A9A6C7;
+.promo-bar__cta{color:#06080c;background:#7fb0ff;border-radius:999px;padding:3px 10px;font-weight:700;text-decoration:none;white-space:nowrap}
+.promo-bar__cta:hover{background:#a9c8ff}
+.promo-bar__x{position:absolute;right:8px;bottom:5px;background:none;border:0;color:#8a94a6;
   font-size:16px;line-height:1;cursor:pointer;padding:4px}
 body.has-promo .app-shell{height:calc(100vh - var(--promo-h,0px));height:calc(100dvh - var(--promo-h,0px))}
 @media (max-width:560px){.promo-bar{font-size:12px;gap:6px;flex-wrap:nowrap;justify-content:flex-start;padding-right:30px;overflow:hidden}

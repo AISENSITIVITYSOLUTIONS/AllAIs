@@ -66,7 +66,7 @@
     // destellos: solo el logo apareciendo y saliendo, sin desplazamientos.
     if (reduced()) { runCalmIntro(finish); return; }
 
-    const BG = "#08070f";
+    const BG = "#06080c";
     const layer = document.createElement("div");
     layer.className = "fx-intro-layer";
     layer.setAttribute("aria-hidden", "true");
@@ -175,9 +175,9 @@
       rain.fillStyle = BG; rain.fillRect(0, 0, w, h);
       rain.globalAlpha = 0.5;
       const boost = u > 0.75 && u < 1.25 ? 2.6 : 1;
-      drawRain(far, dt, `${FAR}px ${MONO}`, "#8b7cff", "#4a3fb0", boost);
+      drawRain(far, dt, `${FAR}px ${MONO}`, "#3b82f6", "#24539c", boost);
       rain.globalAlpha = 1;
-      drawRain(near, dt, `600 ${NEAR}px ${MONO}`, "#d9fffb", "#8b7cff", boost);
+      drawRain(near, dt, `600 ${NEAR}px ${MONO}`, "#e6f0ff", "#3b82f6", boost);
 
       fx.clearRect(0, 0, w, h);
 
@@ -196,8 +196,8 @@
             if (y < -WORD || y > h + WORD) continue;
             const lead = k === len - 1;
             fx.globalAlpha = namesAlpha * (0.35 + 0.65 * (k / (len - 1 || 1)));
-            fx.shadowColor = "#2ee6d6"; fx.shadowBlur = lead ? 18 : 8;
-            fx.fillStyle = lead ? "#ffffff" : "#bff8f2";
+            fx.shadowColor = "#34d399"; fx.shadowBlur = lead ? 18 : 8;
+            fx.fillStyle = lead ? "#ffffff" : "#c9f5e3";
             fx.fillText(wd.text[k], wd.x, y);
           }
         }
@@ -212,7 +212,7 @@
         const cx = w / 2, cy = h / 2;
         for (let n = 0; n < 110; n++) {
           const a = Math.random() * Math.PI * 2, sp = 140 + Math.random() * Math.max(w, h) * 0.9;
-          sparks.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.8, life: 0, max: 0.5 + Math.random() * 0.7, s: 1 + Math.random() * 2, c: Math.random() < 0.5 ? "#2ee6d6" : (Math.random() < 0.5 ? "#b9afff" : "#ffffff") });
+          sparks.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.8, life: 0, max: 0.5 + Math.random() * 0.7, s: 1 + Math.random() * 2, c: Math.random() < 0.5 ? "#34d399" : (Math.random() < 0.5 ? "#7fb0ff" : "#ffffff") });
         }
       }
       if (u >= 1.05 && u < 1.9) {
@@ -221,15 +221,15 @@
         const bloom = Math.max(0, 1 - k * 2.2);
         if (bloom > 0) {
           const g = fx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.6);
-          g.addColorStop(0, `rgba(200,192,255,${0.6 * bloom})`);
-          g.addColorStop(0.45, `rgba(46,230,214,${0.16 * bloom})`);
+          g.addColorStop(0, `rgba(190, 215, 255,${0.6 * bloom})`);
+          g.addColorStop(0.45, `rgba(52, 211, 153,${0.16 * bloom})`);
           g.addColorStop(1, "rgba(0,0,0,0)");
           fx.fillStyle = g; fx.fillRect(0, 0, w, h);
         }
         for (let n = 0; n < 3; n++) {
           const kk = Math.max(0, k - n * 0.12);
           if (kk <= 0) continue;
-          fx.strokeStyle = n === 1 ? `rgba(46,230,214,${0.55 * (1 - kk)})` : `rgba(139,124,255,${0.7 * (1 - kk)})`;
+          fx.strokeStyle = n === 1 ? `rgba(52, 211, 153,${0.55 * (1 - kk)})` : `rgba(59, 130, 246,${0.7 * (1 - kk)})`;
           fx.lineWidth = n === 0 ? 2 + 9 * (1 - kk) : 1.5;
           fx.beginPath(); fx.arc(cx, cy, ease(kk) * R, 0, Math.PI * 2); fx.stroke();
         }
@@ -380,7 +380,7 @@
     if (!chips.length) { summary.hidden = true; return; }
     const dots = chips.map((chip) => {
       const dot = chip.querySelector(".compare-chip-dot");
-      return `<i style="background:${dot ? dot.style.background : "#8b7cff"}"></i>`;
+      return `<i style="background:${dot ? dot.style.background : "#3b82f6"}"></i>`;
     }).join("");
     summary.innerHTML = `<span class="composer-summary-dots" aria-hidden="true">${dots}</span><span>${chips.length} IA</span>`;
     summary.setAttribute("aria-label", `${chips.length} IA`);

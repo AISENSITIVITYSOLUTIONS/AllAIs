@@ -215,7 +215,7 @@ const STYLES = `
 
 .billing-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; align-items: stretch; }
 .billing-card--launch { border-color: rgba(234,179,8,.35); background: rgba(234,179,8,.06); }
-.billing-ribbon--launch { background: rgba(234,179,8,.18); color: #fde68a; border-color: rgba(234,179,8,.35); }
+.billing-ribbon.billing-ribbon--launch { background: rgba(234,179,8,.18); color: #fde68a; border-color: rgba(234,179,8,.35); }
 .billing-launch-deadline { margin: 0 0 14px; font-size: .82rem; color: var(--bp-ink-2); line-height: 1.4; }
 .billing-launch-deadline b { color: #fde68a; }
 
@@ -344,6 +344,28 @@ const STYLES = `
 
 .billing-message { min-height: 1.2em; margin: 14px 0 0; text-align: center; font-size: .92rem; color: #fca5a5; }
 .billing-message.is-ok { color: var(--bp-blue-3); font-weight: 600; }
+
+.billing-launch[hidden] { display: none; }
+.billing-guarantee { margin: 8px 0 0; text-align: center; font-size: .78rem; line-height: 1.35; color: #fde68a; }
+.billing-card--launch.is-featured { border-color: rgba(234,179,8,.6); background: linear-gradient(180deg, rgba(120,90,10,.32), rgba(14,32,66,.8)); box-shadow: 0 0 0 1px rgba(234,179,8,.3), 0 24px 50px -24px rgba(234,179,8,.6); }
+.billing-card--launch.is-featured .billing-choose { background: linear-gradient(120deg, #eab308, #f59e0b); border-color: transparent; color: #1c1404; }
+
+/* "¿Nada te convence?": se muestra una sola vez, al intentar cerrar sin elegir. */
+.billing-exit { display: none; max-width: 520px; margin: 6px auto 0; text-align: center; }
+.billing-sheet.is-exit .billing-exit { display: block; }
+.billing-sheet.is-exit .billing-head,
+.billing-sheet.is-exit .billing-grid,
+.billing-sheet.is-exit .billing-manage { display: none; }
+.billing-exit h3 { margin: 0 0 6px; font-size: 1.6rem; font-weight: 800; letter-spacing: -.01em; color: #fff; }
+.billing-exit .billing-exit-lead { margin: 0 0 16px; font-size: 1rem; line-height: 1.45; color: var(--bp-ink-2); }
+.billing-exit .billing-exit-lead b { color: #fde68a; }
+.billing-exit ul { list-style: none; margin: 0 0 18px; padding: 12px 16px; border: 1px solid rgba(234,179,8,.3); border-radius: 14px; background: rgba(234,179,8,.06); text-align: left; }
+.billing-exit li { display: flex; gap: 8px; padding: 4px 0; font-size: .92rem; line-height: 1.4; color: var(--bp-ink); }
+.billing-exit li svg { flex: none; width: 16px; height: 16px; margin-top: 2px; stroke: #fde68a; }
+.billing-exit .billing-choose { background: linear-gradient(120deg, #eab308, #f59e0b); border-color: transparent; color: #1c1404; font-size: 1rem; }
+.billing-exit-links { display: flex; justify-content: center; gap: 18px; margin: 12px 0 0; }
+.billing-exit-links button { border: 0; background: none; padding: 4px 0; font: inherit; font-size: .86rem; color: var(--bp-ink-3); text-decoration: underline; cursor: pointer; }
+.billing-exit-links button:hover { color: var(--bp-ink); }
 
 .billing-foot { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--bp-line); text-align: center; }
 .billing-foot p { margin: 0 0 5px; font-size: .82rem; line-height: 1.45; color: var(--bp-ink-3); }
@@ -717,8 +739,10 @@ function updateCtaButton({ fromReturn = false, isMockSub = false, planId = null 
 }
 
 function planCard(plan) {
-  const card = node("article", { class: "billing-card" + (plan.featured ? " is-featured" : ""), "data-plan": plan.id });
-  if (plan.featured) card.append(node("p", { class: "billing-ribbon" }, "Recomendado"));
+  // Mientras haya Precio fundador, el plan destacado es ese; "Recomendado" vuelve al cerrar la promoción.
+  const featured = plan.featured && !promoOpen();
+  const card = node("article", { class: "billing-card" + (featured ? " is-featured" : ""), "data-plan": plan.id });
+  if (featured) card.append(node("p", { class: "billing-ribbon" }, "Recomendado"));
 
   const top = node("div", { class: "billing-card-top" });
   const heading = node("div", {});
@@ -744,9 +768,10 @@ function planCard(plan) {
 }
 
 function launchCard() {
-  const card = node("article", { class: "billing-card billing-card--launch", "data-plan": LAUNCH.id });
   const founder = founderPhase();
-  card.append(node("p", { class: "billing-ribbon billing-ribbon--launch" }, founder ? "🚀 Precio fundador" : "🚀 Lanzamiento"));
+  const card = node("article", { class: "billing-card billing-card--launch" + (founder ? " is-featured" : ""), "data-plan": LAUNCH.id });
+  const ribbon = node("p", { class: "billing-ribbon billing-ribbon--launch" }, founder ? "🚀 Precio fundador" : "🚀 Lanzamiento");
+  card.append(ribbon);
 
   const top = node("div", { class: "billing-card-top" });
   const heading = node("div", {});
@@ -782,16 +807,79 @@ function launchCard() {
         if (!(hasLiveSubscription() && current.plan === LAUNCH.id)) card.hidden = true;
         return;
       }
+      const left = data.left === 1 ? `Queda 1 lugar de ${data.seats}` : `Quedan ${data.left} lugares de ${data.seats}`;
       const seats = deadline.querySelector("[data-founder-seats]");
-      if (seats) seats.textContent = data.left === 1 ? `Queda 1 lugar de ${data.seats}` : `Quedan ${data.left} lugares de ${data.seats}`;
+      if (seats) seats.textContent = left;
+      founderSeatsText = left;
+      const exitSeats = document.querySelector("[data-exit-seats]");
+      if (exitSeats) exitSeats.textContent = left;
     });
   }
 
   const choose = node("button", { type: "button", class: "billing-choose", "data-choose": LAUNCH.id }, `Elegir ${LAUNCH.name}`);
   choose.addEventListener("click", () => choosePlan(LAUNCH.id, choose, { launchFreeTrial: true }));
+  const guarantee = node("p", { class: "billing-guarantee" }, "$0 hoy · Cancelas en 3 días sin ningún cargo");
 
-  card.append(top, price, list, deadline, choose);
+  card.append(top, price, list, deadline, choose, guarantee);
   return card;
+}
+
+// "¿Nada te convence? Entonces…": última oferta antes de cerrar, una vez por visita.
+let exitOfferShown = false;
+let founderSeatsText = "";
+
+function exitPanel() {
+  const panel = node("section", { class: "billing-exit", "aria-labelledby": "billingExitTitle" });
+  panel.append(node("h3", { id: "billingExitTitle" }, "¿Nada te convence?"));
+  const lead = node("p", { class: "billing-exit-lead" });
+  lead.innerHTML = "Entonces no decidas hoy: <b>pruébalo 3 días sin pagar nada</b> y quédate solo si te sirve.";
+  const list = node("ul", {});
+  [
+    "$0 hoy: registras tu tarjeta con Mercado Pago y no se cobra nada.",
+    "ChatGPT, Claude, Gemini y DeepSeek lado a lado, 10 consultas al día.",
+    "Cancelas dentro de los 3 días desde «Tu cuenta» y no pagas nada.",
+    "Si te quedas: $99 MXN al mes en lugar de $199, con ese precio congelado para ti."
+  ].forEach((text) => {
+    const item = node("li", {});
+    item.append(checkIcon(), node("span", {}, text));
+    list.append(item);
+  });
+  const seats = node("p", { class: "billing-guarantee", "data-exit-seats": "" }, founderSeatsText || "Primeros 100 suscriptores");
+  const go = node("button", { type: "button", class: "billing-choose" }, "Probar 3 días sin costo");
+  go.addEventListener("click", () => {
+    trackEvent("pricing_exit_offer_click", { plan: LAUNCH.id });
+    choosePlan(LAUNCH.id, go, { launchFreeTrial: true });
+  });
+  const links = node("div", { class: "billing-exit-links" });
+  const back = node("button", { type: "button" }, "Ver los planes otra vez");
+  back.addEventListener("click", () => {
+    trackEvent("pricing_exit_offer_back");
+    dialog.querySelector(".billing-sheet").classList.remove("is-exit");
+  });
+  const leave = node("button", { type: "button" }, "Seguir con la cuenta gratuita");
+  leave.addEventListener("click", () => {
+    trackEvent("pricing_exit_offer_dismissed");
+    dialog.close();
+  });
+  links.append(back, leave);
+  panel.append(lead, list, go, seats, links);
+  return panel;
+}
+
+// Cerrar el diálogo: la primera vez en la visita, si la persona no tiene plan y el
+// Precio fundador sigue abierto, se muestra la última oferta en lugar de cerrar.
+function requestClose() {
+  const sheet = dialog.querySelector(".billing-sheet");
+  const offer = !exitOfferShown && promoOpen() && founderPhase() && !hasLiveSubscription() && current.status !== "pending";
+  if (offer && !sheet.classList.contains("is-exit")) {
+    exitOfferShown = true;
+    sheet.classList.add("is-exit");
+    sheet.scrollTop = 0;
+    setMessage("");
+    trackEvent("pricing_exit_offer_shown");
+    return;
+  }
+  dialog.close();
 }
 
 function launchStrip() {
@@ -805,7 +893,7 @@ function buildDialog() {
 
   const close = node("button", { type: "button", class: "billing-close", "aria-label": "Cerrar" });
   close.append(svg("", '<path d="M6 6l12 12M18 6 6 18"/>'));
-  close.addEventListener("click", () => dialog.close());
+  close.addEventListener("click", () => requestClose());
 
   const eyebrow = node("p", { class: "billing-eyebrow" });
   const brand = node("b", {});
@@ -836,10 +924,15 @@ function buildDialog() {
     node("p", {}, "Pagos seguros con PayPal o Mercado Pago.")
   );
 
-  sheet.append(close, eyebrow, head, grid, launchStrip(), manage, message, foot);
+  sheet.append(close, eyebrow, head, exitPanel(), grid, launchStrip(), manage, message, foot);
   dialog.append(sheet);
-  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
-  dialog.addEventListener("close", resetCancel);
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) requestClose(); });
+  // Esc: misma regla que el botón de cerrar.
+  dialog.addEventListener("cancel", (event) => { event.preventDefault(); requestClose(); });
+  dialog.addEventListener("close", () => {
+    resetCancel();
+    sheet.classList.remove("is-exit");
+  });
   document.body.append(dialog);
 }
 

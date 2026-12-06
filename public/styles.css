@@ -328,6 +328,14 @@ img {
   height: auto;
 }
 
+/* Logotipo de texto (sin símbolo): la barra lateral es oscura en ambos temas. */
+.brand-wordmark {
+  display: block;
+  width: auto;
+  height: 28px;
+  max-width: 100%;
+}
+
 .brand-mark {
   display: grid;
   place-items: center;

@@ -485,7 +485,7 @@ html.fx-intro .allais-tour-root {
 
 .fx-intro-logo {
   position: relative;
-  width: min(44vw, 260px);
+  width: min(52vw, 300px);
   height: auto;
   opacity: 0;
   will-change: transform, opacity, filter;

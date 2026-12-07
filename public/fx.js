@@ -33,7 +33,7 @@
     logo.className = "fx-intro-logo";
     logo.alt = "";
     logo.decoding = "async";
-    logo.src = "/assets/allais-logo-lockup-v2.png";
+    logo.src = "/assets/allais-wordmark-light.svg";
     layer.append(halo, logo);
     document.body.append(layer);
     requestAnimationFrame(() => layer.classList.add("is-logo"));
@@ -78,7 +78,7 @@
     logo.className = "fx-intro-logo";
     logo.alt = "";
     logo.decoding = "async";
-    logo.src = "/assets/allais-logo-lockup-v2.png";
+    logo.src = "/assets/allais-wordmark-light.svg";
     const fxCv = document.createElement("canvas");
     fxCv.className = "fx-intro-fx";
     layer.append(rainCv, halo, logo, fxCv);
@@ -97,7 +97,7 @@
 
     // Geometría del logo en pantalla; debe coincidir con el <img> que centra el CSS.
     const geom = () => {
-      lw = Math.min(w * 0.44, 260);
+      lw = Math.min(w * 0.52, 300);
       lh = lw * (logo.naturalWidth ? logo.naturalHeight / logo.naturalWidth : 0.42);
       lx = (w - lw) / 2; ly = (h - lh) / 2;
     };

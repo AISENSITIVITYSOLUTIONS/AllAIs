@@ -568,7 +568,7 @@
 
     <script>
       // Lista de espera "Reservar mi lugar" (Tarea #6). Envía a /api/waitlist,
-      // dispara signup_intent en GA4 y muestra confirmación en pantalla.
+      // dispara signup_intent en GA4 y pide confirmar el correo (doble opt-in).
       (function () {
         var form = document.getElementById("waitlistForm");
         if (!form) return;
@@ -633,8 +633,14 @@
               });
             }
             form.reset();
-            setMsg("¡Listo! Te avisaremos a " + email + ". Gracias por tu interés.", "ok");
-            submitEl.textContent = "Reservado ✓";
+            // Doble confirmación: el lugar se reserva al abrir el enlace del correo.
+            if (data.status === "confirmed") {
+              setMsg("Tu correo " + email + " ya estaba confirmado. Actualizamos tus datos.", "ok");
+              submitEl.textContent = "Reservado ✓";
+            } else {
+              setMsg("Te enviamos un enlace a " + email + ". Ábrelo para confirmar tu correo y reservar tu lugar (revisa también spam).", "ok");
+              submitEl.textContent = "Revisa tu correo";
+            }
           } catch (err) {
             setMsg(err.message || "No pudimos guardar tu correo. Inténtalo de nuevo.", "error");
             submitEl.disabled = false;

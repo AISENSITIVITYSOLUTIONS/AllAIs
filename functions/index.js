@@ -13,6 +13,7 @@ const videoModels = require("./video-models");
 const { consumeUsage, readUsage, refundUsage, consumeMedia, readMedia } = require("./quota");
 const { applyFreeTier } = require("./free-tier");
 const campaign = require("./campaign");
+const waitlist = require("./waitlist");
 const { founderStatus } = require("./plans");
 const { parseOwnStorageUrl } = require("./media-download");
 
@@ -360,7 +361,11 @@ function cleanCode(value) {
   return String(value || "").replace(/[^\x20-\x7E]/g, "").trim();
 }
 
-async function resolveCode(rawCode, { activate = false } = {}) {
+// Todo código exige una sesión con correo verificado (Google o enlace mágico):
+// así cada visita con código queda ligada a una persona real. Al activar un
+// promocional se registra el canje en promoCodes/{CODIGO}/redemptions/{correo};
+// maxUses cuenta personas distintas, no inicios de sesión.
+async function resolveCode(rawCode, { activate = false, email = "" } = {}) {
   const code = cleanCode(rawCode);
   if (!code) return null;
   const master = process.env.NNI_ACCESS_CODE || "NNI-DEMO-2026";
@@ -368,27 +373,37 @@ async function resolveCode(rawCode, { activate = false } = {}) {
 
   const id = code.toUpperCase();
   const ref = db.collection("promoCodes").doc(id);
-  const check = (data) => {
+  const check = (data, { countUses }) => {
     if (!data || data.active === false) return "invalid";
     const expires = data.expiresAt?.toDate ? data.expiresAt.toDate() : (data.expiresAt ? new Date(data.expiresAt) : null);
     if (expires && expires.getTime() < Date.now()) return "expired";
-    if (activate && data.maxUses && Number(data.uses || 0) >= Number(data.maxUses)) return "exhausted";
+    if (countUses && data.maxUses && Number(data.uses || 0) >= Number(data.maxUses)) return "exhausted";
     return "";
   };
 
   if (!activate) {
     const snapshot = await ref.get();
     const data = snapshot.exists ? snapshot.data() : null;
-    if (check(data)) return null;
+    if (check(data, { countUses: false })) return null;
     return { kind: "promo", code: id, limit: Number(data.dailyLimit || PROMO_DEFAULT_DAILY_LIMIT), label: data.label || "" };
   }
 
+  const who = String(email || "").trim().toLowerCase();
+  const redemptionRef = who ? ref.collection("redemptions").doc(who) : null;
   return db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
+    const redeemed = redemptionRef ? (await transaction.get(redemptionRef)).exists : false;
     const data = snapshot.exists ? snapshot.data() : null;
-    const problem = check(data);
+    // Quien ya canjeó el código vuelve a entrar sin gastar otro uso.
+    const problem = check(data, { countUses: !redeemed });
     if (problem) return { kind: "rejected", reason: problem };
-    transaction.update(ref, { uses: FieldValue.increment(1), lastUsedAt: FieldValue.serverTimestamp() });
+    if (redeemed) {
+      transaction.update(ref, { lastUsedAt: FieldValue.serverTimestamp() });
+      transaction.set(redemptionRef, { lastAt: FieldValue.serverTimestamp() }, { merge: true });
+    } else {
+      transaction.update(ref, { uses: FieldValue.increment(1), lastUsedAt: FieldValue.serverTimestamp() });
+      if (redemptionRef) transaction.set(redemptionRef, { email: who, at: FieldValue.serverTimestamp(), lastAt: FieldValue.serverTimestamp() });
+    }
     return { kind: "promo", code: id, limit: Number(data.dailyLimit || PROMO_DEFAULT_DAILY_LIMIT), label: data.label || "" };
   });
 }
@@ -662,29 +677,24 @@ async function saveWaitlist(request) {
   const role = WAITLIST_ROLES.has(String(request.body?.role)) ? String(request.body.role) : "otro";
   const priceRange = WAITLIST_PRICE_RANGES.has(String(request.body?.priceRange)) ? String(request.body.priceRange) : "ns_nc";
   const client = request.body?.client || {};
-  const now = FieldValue.serverTimestamp();
 
-  // Doc id = correo en minúsculas: una entrada por persona, reenviar actualiza.
-  const ref = db.collection("waitlist").doc(email);
-  // createdAt solo en el primer alta: create() falla si el doc ya existe, y lo
-  // ignoramos para que un reenvío no sobreescriba la fecha original.
-  await ref.create({ email, createdAt: now }).catch(() => {});
-  await ref.set({
+  // Doble confirmación: el correo queda pendiente hasta que su dueño abre el
+  // enlace que le enviamos (functions/waitlist.js). Solo al confirmar se
+  // registra en Google Sheets como interesado.
+  const result = await waitlist.requestConfirmation({
+    db,
     email,
-    role,
-    priceRange,
-    consentAt: now,
-    updatedAt: now,
-    source: cleanText(client.source || "precios", 40),
-    referrer: cleanText(client.referrer),
-    utm: cleanText(client.utm),
-    browserLanguage: cleanText(client.language, 32)
-  }, { merge: true });
-
-  // Registro también en Google Sheets (si está configurado el webhook).
-  await logToSheet("waitlist", { email, rol: role, rango_precio: priceRange, idioma: cleanText(client.language, 32), utm: cleanText(client.utm) });
-
-  return { status: 200, body: { ok: true } };
+    fields: {
+      role,
+      priceRange,
+      consentAt: new Date().toISOString(),
+      source: cleanText(client.source || "precios", 40),
+      referrer: cleanText(client.referrer),
+      utm: cleanText(client.utm),
+      browserLanguage: cleanText(client.language, 32)
+    }
+  });
+  return { status: 200, body: { ok: true, status: result.status } };
 }
 
 
@@ -897,6 +907,22 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
       return;
     }
 
+    // Enlace de confirmación del correo de la lista de espera (doble opt-in).
+    if (path === "/waitlist/confirmar" && request.method === "GET") {
+      let result = { status: "invalid" };
+      try {
+        result = await waitlist.confirm({ db, token: request.query?.t });
+        if (result.status === "ok") {
+          const d = result.data || {};
+          await logToSheet("waitlist", { email: result.email, rol: d.role || "", rango_precio: d.priceRange || "", idioma: d.browserLanguage || "", utm: d.utm || "", confirmado: "sí" });
+        }
+      } catch (error) {
+        console.error("AllAIs waitlist confirm error", error?.message);
+      }
+      response.status(200).set({ "Content-Type": "text/html; charset=utf-8", "cache-control": "no-store" }).send(waitlist.confirmPage(result));
+      return;
+    }
+
     if (path === "/session" && request.method === "POST") {
       if (request.body?.authType === "email") {
         const user = await verifyEmailUser(request);
@@ -912,12 +938,23 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
         return;
       }
 
-      const access = await resolveCode(request.body?.accessCode, { activate: true });
+      // Primero se valida el código sin gastar usos: un código inválido se
+      // informa como tal aunque no haya sesión.
+      if (!(await resolveCode(request.body?.accessCode))) {
+        sendJson(response, 401, { ok: false, message: "Invalid access code" });
+        return;
+      }
+      const codeUser = await verifyEmailUser(request);
+      if (!codeUser) {
+        sendJson(response, 401, { ok: false, code: "EMAIL_REQUIRED", message: "Para usar tu código, entra primero con tu correo o con Google." });
+        return;
+      }
+      const access = await resolveCode(request.body?.accessCode, { activate: true, email: codeUser.email });
       const ok = Boolean(access && access.kind !== "rejected");
       if (ok) {
-        const visit = await recordVisit({ method: access.kind === "master" ? "code" : "promo", email: null, code: access.code, request })
+        const visit = await recordVisit({ method: access.kind === "master" ? "code" : "promo", email: codeUser.email, code: access.code, request, consent: request.body?.consent === true })
           .catch((error) => { console.error("AllAIs visit log failed", error?.message); return {}; });
-        await logToSheet("visita", { email: "", metodo: access.kind === "master" ? "código maestro" : "código promocional", codigo: access.code, ...visit });
+        await logToSheet("visita", { email: codeUser.email, metodo: access.kind === "master" ? "código maestro" : "código promocional", codigo: access.code, ...visit });
       }
       const reasons = { expired: "Este código ya caducó.", exhausted: "Este código ya alcanzó su número de usos." };
       sendJson(response, ok ? 200 : 401, {
@@ -1187,8 +1224,15 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
     }
 
     if (path === "/chat" && request.method === "POST") {
-      const emailUser = await verifyEmailUser(request);
-      const codeAccess = emailUser ? null : await resolveCode(request.body?.accessCode);
+      // signedUser: sesión con correo verificado. Con código, el código manda
+      // la cuota, pero la sesión es obligatoria para saber quién lo usa.
+      const signedUser = await verifyEmailUser(request);
+      const codeAccess = request.body?.accessCode ? await resolveCode(request.body.accessCode) : null;
+      if (codeAccess && !signedUser) {
+        sendJson(response, 401, { error: "Para usar tu código, entra primero con tu correo o con Google.", code: "EMAIL_REQUIRED" });
+        return;
+      }
+      const emailUser = codeAccess ? null : signedUser;
       if (!emailUser && !codeAccess) {
         sendJson(response, 401, { error: "Unauthorized", code: "UNAUTHORIZED" });
         return;
@@ -1302,13 +1346,13 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
           });
           if (!streamed && result.text) writeLine({ t: "delta", text: result.text });
           writeLine({ t: "done", provider, model: result.rawModel, answer: result.text, sources: result.sources || [], elapsedMs: Date.now() - startedAt, ...(quota ? { quota } : {}) });
-          await logToSheet("consulta", { email: emailUser?.email || "", codigo: codeAccess?.code || "", modelo: provider, resultado: "ok", restantes: quota ? quota.remaining : "" });
+          await logToSheet("consulta", { email: signedUser?.email || "", codigo: codeAccess?.code || "", modelo: provider, resultado: "ok", restantes: quota ? quota.remaining : "" });
         } catch (error) {
           console.error("AllAIs stream error", { provider, message: error?.message });
           await refundQuota(quotaRef);
           if (quota) quota.remaining += 1;
           writeLine({ t: "error", error: error?.message || "No se pudo completar la consulta.", ...(quota ? { quota } : {}) });
-          await logToSheet("consulta", { email: emailUser?.email || "", codigo: codeAccess?.code || "", modelo: provider, resultado: "error", detalle: cleanText(error?.message, 200) });
+          await logToSheet("consulta", { email: signedUser?.email || "", codigo: codeAccess?.code || "", modelo: provider, resultado: "error", detalle: cleanText(error?.message, 200) });
         }
         response.end();
         return;
@@ -1319,10 +1363,10 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
         result = await callProvider(provider, payload);
       } catch (error) {
         await refundQuota(quotaRef);
-        await logToSheet("consulta", { email: emailUser?.email || "", codigo: codeAccess?.code || "", modelo: provider, resultado: "error", detalle: cleanText(error?.message, 200) });
+        await logToSheet("consulta", { email: signedUser?.email || "", codigo: codeAccess?.code || "", modelo: provider, resultado: "error", detalle: cleanText(error?.message, 200) });
         throw error;
       }
-      await logToSheet("consulta", { email: emailUser?.email || "", codigo: codeAccess?.code || "", modelo: provider, resultado: "ok", restantes: quota ? quota.remaining : "" });
+      await logToSheet("consulta", { email: signedUser?.email || "", codigo: codeAccess?.code || "", modelo: provider, resultado: "ok", restantes: quota ? quota.remaining : "" });
 
       sendJson(response, 200, {
         provider,

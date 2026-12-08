@@ -31,6 +31,9 @@ const $ = (selector) => document.querySelector(selector);
 const cleanAccessCode = (value) => String(value || "").replace(/[^\x20-\x7E]/g, "").trim();
 const isEmailValue = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value || "").trim());
 const CONSENT_KEY = "allais_privacy_consent";
+// Código escrito sin sesión: se guarda y se activa solo en cuanto la persona entra con su correo o con Google.
+const PENDING_CODE_KEY = "allais_pending_code";
+const PENDING_CODE_TTL_MS = 60 * 60 * 1000;
 const isAuthenticated = () => Boolean(state.accessCode || state.authMode === "email");
 const API_BASE = "/api";
 // Firebase Hosting no transmite respuestas parciales; para el texto en tiempo real se llama directo a la función.
@@ -203,6 +206,8 @@ const translations = {
     signedOut: "Sesión no iniciada",
     savedLocally: "Código eliminado al abrir. Inicia sesión para continuar.",
     invalidCode: "Código no válido. Si no tienes código, escribe tu correo o entra con Google.",
+    codeNeedsEmail: "Código válido. Para activarlo, entra primero con Google o escribe tu correo: lo activaremos en cuanto inicies sesión.",
+    codeActivated: (email) => `Código activado para ${email}.`,
     welcome: "Bienvenido. Sesión iniciada.",
     needAccess: "Entra gratis con Google o con tu correo: tu mensaje se envía en cuanto inicies sesión.",
     providers: "Modelos conectables",
@@ -402,6 +407,8 @@ const translations = {
     signedOut: "Session not started",
     savedLocally: "Access code cleared on open. Sign in to continue.",
     invalidCode: "Invalid code. If you don't have one, type your email or sign in with Google.",
+    codeNeedsEmail: "Valid code. To activate it, first sign in with Google or type your email: we'll activate it as soon as you sign in.",
+    codeActivated: (email) => `Code activated for ${email}.`,
     welcome: "Welcome. Session started.",
     needAccess: "Sign in free with Google or your email: your message is sent as soon as you sign in.",
     providers: "Connectable models",
@@ -601,6 +608,8 @@ const translations = {
     signedOut: "Session non démarrée",
     savedLocally: "Code d'accès effacé à l'ouverture. Connectez-vous pour continuer.",
     invalidCode: "Code invalide. Si vous n'en avez pas, saisissez votre email ou connectez-vous avec Google.",
+    codeNeedsEmail: "Code valide. Pour l'activer, connectez-vous d'abord avec Google ou saisissez votre email : il sera activé dès votre connexion.",
+    codeActivated: (email) => `Code activé pour ${email}.`,
     welcome: "Bienvenue. Session démarrée.",
     needAccess: "Connectez-vous gratuitement avec Google ou votre email : votre message part dès la connexion.",
     providers: "Modèles connectables",
@@ -1004,7 +1013,8 @@ function setLanguage(language) {
 
 function logout() {
   const copy = translations[state.language];
-  if (state.authMode === "email" && window.AllAIsAuth) {
+  try { localStorage.removeItem(PENDING_CODE_KEY); } catch {}
+  if ((state.authMode === "email" || state.email) && window.AllAIsAuth) {
     window.AllAIsAuth.signOut().catch(() => {});
   }
   state.accessCode = "";
@@ -1060,7 +1070,7 @@ function closeAuthDialog() {
 function renderAccount() {
   const copy = translations[state.language];
   const signed = isAuthenticated();
-  const name = state.authMode === "email" ? state.email : state.authMode === "code" ? copy.teamAccount : copy.guest;
+  const name = state.authMode === "email" ? state.email : state.authMode === "code" ? (state.email || copy.teamAccount) : copy.guest;
   elements.accountName.textContent = name;
   elements.accountStatus.textContent = signed ? copy.sessionActive : copy.guestStatus;
   elements.accountStatus.classList.toggle("is-active", signed);
@@ -1310,7 +1320,8 @@ async function authHeaders() {
     const appCheckToken = await window.AllAIsAuth.appCheckToken();
     if (appCheckToken) headers["x-firebase-appcheck"] = appCheckToken;
   }
-  if (state.authMode === "email" && window.AllAIsAuth) {
+  // Con código también viaja el token: el servidor exige saber quién lo usa.
+  if ((state.authMode === "email" || (state.authMode === "code" && state.email)) && window.AllAIsAuth) {
     const token = await window.AllAIsAuth.idToken();
     if (token) headers.authorization = `Bearer ${token}`;
   }
@@ -1348,6 +1359,8 @@ async function startEmailSession({ restored = false } = {}) {
   // Solo un inicio de sesión real cuenta como registro (Pixel: CompleteRegistration);
   // la restauración al recargar la página se mide aparte para no inflar el embudo.
   trackEvent(restored ? "session_restored" : "email_session_started");
+  const pendingCode = takePendingCode();
+  if (pendingCode) await redeemAccessCode(pendingCode);
   loadConversations();
   // El catálogo depende de la cuenta: el administrador recibe todos los modelos.
   resetOpenRouterCatalog();
@@ -2577,26 +2590,58 @@ async function login() {
     return;
   }
 
-  const accessCode = cleanAccessCode(rawValue);
+  await redeemAccessCode(cleanAccessCode(rawValue));
+}
+
+function savePendingCode(code) {
+  try { localStorage.setItem(PENDING_CODE_KEY, JSON.stringify({ code, at: Date.now() })); } catch {}
+}
+
+function takePendingCode() {
+  try {
+    const raw = localStorage.getItem(PENDING_CODE_KEY);
+    localStorage.removeItem(PENDING_CODE_KEY);
+    const saved = raw ? JSON.parse(raw) : null;
+    if (!saved?.code || Date.now() - Number(saved.at || 0) > PENDING_CODE_TTL_MS) return "";
+    return String(saved.code);
+  } catch {
+    return "";
+  }
+}
+
+// Activa un código. Requiere sesión con correo verificado: sin ella, el servidor
+// responde EMAIL_REQUIRED y el código se guarda para activarlo al iniciar sesión.
+async function redeemAccessCode(accessCode) {
+  const copy = translations[state.language];
   const response = await fetch(`${API_BASE}/session`, {
     method: "POST",
     headers: await authHeaders(),
-    body: JSON.stringify({ accessCode, client: clientContext() })
+    body: JSON.stringify({ accessCode, consent: localStorage.getItem(CONSENT_KEY) === "1", client: clientContext() })
   });
   const data = await readApiJson(response);
+
+  if (data.code === "EMAIL_REQUIRED") {
+    savePendingCode(accessCode);
+    trackEvent("access_code_needs_email");
+    elements.accessCodeInput.value = "";
+    syncConsentVisibility();
+    showAccessError(copy.codeNeedsEmail);
+    return false;
+  }
 
   if (!response.ok || !data.ok) {
     trackEvent("access_code_failed", {
       reason: "invalid_code"
     });
     showAccessError(data.message && data.message !== "Invalid access code" ? data.message : copy.invalidCode);
-    return;
+    return false;
   }
 
   trackEvent("access_code_success");
   state.accessCode = accessCode;
   state.authMode = "code";
   state.quota = data.quota || null;
+  state.plan = null;
   renderQuota();
   renderAccount();
   window.setTimeout(closeAuthDialog, 700);
@@ -2604,7 +2649,8 @@ async function login() {
   elements.accessCodeInput.value = "";
   elements.loginBox.classList.add("authenticated");
   elements.loginButton.textContent = copy.exit;
-  setSessionState(true, copy.welcome);
+  setSessionState(true, state.email ? copy.codeActivated(state.email) : copy.welcome);
+  return true;
 }
 
 // Genera una imagen a partir del prompt, la muestra y la guarda en el historial.

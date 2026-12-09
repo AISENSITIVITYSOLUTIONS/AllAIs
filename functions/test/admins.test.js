@@ -21,3 +21,14 @@ test("un correo cualquiera no es administrador", () => {
   assert.equal(isAdminEmail("alguien@gmail.com", {}), false);
   assert.equal(isAdminEmail(null, {}), false);
 });
+
+test("las visitas del dueño se excluyen del reporte sin quitarle el acceso", () => {
+  const { isExcludedFromReport } = require("../admins");
+  assert.equal(isExcludedFromReport("fdealbam@gmail.com", {}), true);
+  assert.equal(isExcludedFromReport("FdeAlbaM@nni.ai", {}), true);
+  assert.equal(isAdminEmail("fdealbam@gmail.com", {}), true);
+  assert.equal(isExcludedFromReport("gfriner@hotmail.com", {}), false);
+  assert.equal(isExcludedFromReport("aeelenmirandagtz@gmail.com", {}), false);
+  assert.equal(isExcludedFromReport(null, {}), false);
+  assert.equal(isExcludedFromReport("otra@nni.ai", { REPORT_EXCLUDED_EMAILS: "otra@nni.ai" }), true);
+});

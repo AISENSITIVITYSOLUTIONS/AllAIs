@@ -19,4 +19,26 @@ function isAdminEmail(email, env = process.env) {
   return adminEmails(env).includes(String(email).trim().toLowerCase());
 }
 
-module.exports = { OWNER_EMAILS, adminEmails, isAdminEmail };
+// Correos que no cuentan en el reporte de visitas del panel /admin.html: son las
+// cuentas del dueño, que entra a probar la app y distorsiona las cifras. Siguen
+// siendo administradores; solo se omiten sus visitas y su consumo del reporte.
+// REPORT_EXCLUDED_EMAILS en el entorno agrega más correos a esta lista.
+const REPORT_EXCLUDED_EMAILS = ["fdealbam@gmail.com", "fdealbam@nni.ai"];
+
+function cleanEmailList(value) {
+  return String(value || "")
+    .split(/[\s,;]+/)
+    .map((item) => item.replace(/[^a-z0-9@._+-]/gi, "").trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function reportExcludedEmails(env = process.env) {
+  return [...new Set([...REPORT_EXCLUDED_EMAILS, ...cleanEmailList(env.REPORT_EXCLUDED_EMAILS)])];
+}
+
+function isExcludedFromReport(email, env = process.env) {
+  if (!email) return false;
+  return reportExcludedEmails(env).includes(String(email).trim().toLowerCase());
+}
+
+module.exports = { OWNER_EMAILS, adminEmails, isAdminEmail, REPORT_EXCLUDED_EMAILS, reportExcludedEmails, isExcludedFromReport };

@@ -8,7 +8,7 @@ const crypto = require("node:crypto");
 const { listProviders, callProvider, openRouterCatalogFor, openRouterModelAllowed, openRouterPlanMeta } = require("./providers");
 const { dayKey, nextDailyResetIso } = require("./plans");
 const { resolveEntitlement, adminEntitlement } = require("./entitlements");
-const { adminEmails: adminEmailList, isAdminEmail } = require("./admins");
+const { adminEmails: adminEmailList, isAdminEmail, isExcludedFromReport } = require("./admins");
 const videoModels = require("./video-models");
 const { consumeUsage, readUsage, refundUsage, consumeMedia, readMedia } = require("./quota");
 const { applyFreeTier } = require("./free-tier");
@@ -130,6 +130,8 @@ async function verifyEmailUser(request) {
 }
 
 async function recordVisit({ method, email, code, request, consent }) {
+  // Las visitas del dueño no se registran: solo inflarían el reporte de visitas.
+  if (isExcludedFromReport(email)) return { excluded: true };
   const client = request.body?.client || {};
   const geo = await lookupGeo(clientIp(request));
   const now = FieldValue.serverTimestamp();
@@ -265,10 +267,15 @@ async function adminStats(days) {
   const byMethod = {};
   const emails = new Set();
   const recent = [];
+  let visitCount = 0;
+  let excludedVisits = 0;
   visitsSnap.forEach((doc) => {
     const v = doc.data();
     const at = v.at?.toDate ? v.at.toDate() : null;
     if (!at) return;
+    // Las visitas del dueño (pruebas propias) no cuentan en el reporte.
+    if (isExcludedFromReport(v.email)) { excludedVisits += 1; return; }
+    visitCount += 1;
     const day = dayKey(at);
     byDay[day] = (byDay[day] || 0) + 1;
     const country = v.country || "Sin dato";
@@ -284,6 +291,7 @@ async function adminStats(days) {
   usageSnap.forEach((doc) => {
     const u = doc.data();
     const holder = u.holder || u.email || doc.id.replace(/_\d{4}-\d{2}-\d{2}$/, "");
+    if (isExcludedFromReport(u.email) || isExcludedFromReport(holder)) return;
     const count = Number(u.count || 0);
     byHolder[holder] = (byHolder[holder] || 0) + count;
     queriesByDay[u.day] = (queriesByDay[u.day] || 0) + count;
@@ -300,7 +308,8 @@ async function adminStats(days) {
   return {
     days,
     totals: {
-      visits: visitsSnap.size,
+      visits: visitCount,
+      excludedVisits,
       uniqueEmails: emails.size,
       queries: Object.values(byHolder).reduce((sum, n) => sum + n, 0)
     },
@@ -906,7 +915,7 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
         }
         const visit = await recordVisit({ method: user.provider, email: user.email, request, consent: request.body?.consent === true })
           .catch((error) => { console.error("AllAIs visit log failed", error?.message); return {}; });
-        await logToSheet("visita", { email: user.email, metodo: user.provider, ...visit });
+        if (!visit.excluded) await logToSheet("visita", { email: user.email, metodo: user.provider, ...visit });
         const account = await accountQuota(user);
         sendJson(response, 200, { ok: true, authType: "email", email: user.email, ...account });
         return;

@@ -124,6 +124,9 @@ function renderRecent(rows) {
 async function load() {
   const data = await api(`/admin/stats?days=${days}`);
   $("#kVisits").textContent = data.totals.visits;
+  $("#kVisitsNote").textContent = data.totals.excludedVisits
+    ? `inicios de sesión en el periodo (sin contar ${data.totals.excludedVisits} tuyas)`
+    : "inicios de sesión en el periodo (sin contar las tuyas)";
   $("#kPeople").textContent = data.totals.uniqueEmails;
   $("#kQueries").textContent = data.totals.queries;
   renderChart(data.visitsByDay, data.queriesByDay);

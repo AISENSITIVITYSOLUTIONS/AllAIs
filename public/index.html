@@ -79,7 +79,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" />
-    <link rel="stylesheet" href="/styles.css?v=68" />
+    <link rel="stylesheet" href="/styles.css?v=69" />
     <link rel="stylesheet" href="/tour.css?v=3" />
     <link rel="stylesheet" href="/compare.css?v=5" />
     <link rel="stylesheet" href="/plan-gate.css?v=3" />
@@ -300,14 +300,14 @@
         </button>
         <img class="auth-mark" src="/assets/allais-logo-icon-v2.png" alt="" width="44" height="44" />
         <h2 id="authTitle">Entra a AllAIs</h2>
-        <p id="authSubtitle">Entra con tu cuenta de Google o con tu email. No necesitas contraseña.</p>
+        <p id="authSubtitle">Entra con tu cuenta de Google. No necesitas contraseña.</p>
         <button type="button" class="google-button" id="googleButton" data-track-cta="primary" data-cta-source="google" data-cta-location="auth_dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h6a5.1 5.1 0 0 1-2.2 3.4v2.8h3.6c2.1-1.9 3.2-4.8 3.2-8.2Z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.4-2.7l-3.6-2.8c-1 .7-2.3 1.1-3.8 1.1-2.9 0-5.4-2-6.3-4.7H2v2.9A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.7 13.9a6.6 6.6 0 0 1 0-4.2V6.8H2a11 11 0 0 0 0 9.9l3.7-2.8Z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2 6.8l3.7 2.9C6.6 7.3 9.1 5.4 12 5.4Z"/></svg>
           <span id="googleLabel">Continuar con Google</span>
         </button>
         <p class="google-consent" id="googleConsent">Al continuar aceptas el <a href="/privacidad.html" target="_blank" rel="noopener">aviso de privacidad</a>.</p>
-        <div class="auth-divider" id="authDivider"><span id="authDividerText">o con tu email</span></div>
-        <div class="login-box" id="loginBox">
+        <div class="auth-divider" id="authDivider" hidden><span id="authDividerText">o con tu email</span></div>
+        <div class="login-box email-off" id="loginBox">
           <label class="access-label" id="accessLabel" for="accessCodeInput">Registra tu email para acceso</label>
           <div class="password-field">
             <svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.2" /><path d="m4 7 8 6 8-6" /></svg>
@@ -339,7 +339,7 @@
     <script defer src="/plan-gate.js?v=5"></script>
     <script defer src="/read.js?v=1"></script>
     <script defer src="/fx.js?v=9"></script>
-    <script defer src="/app.js?v=74"></script>
+    <script defer src="/app.js?v=75"></script>
     <script defer src="/tour-demo-data.js?v=1"></script>
     <script defer src="/tour.js?v=4"></script>
     <script defer src="/compare.js?v=4"></script>

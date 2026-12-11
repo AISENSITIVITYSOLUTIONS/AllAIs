@@ -1,3 +1,7 @@
+// El acceso por email o código ya no se muestra en el diálogo de entrada: solo Google.
+// Quien tenga un código promocional lo puede canjear abriendo /?codigo (vuelve a mostrar la caja).
+const EMAIL_ACCESS_ENABLED = new URLSearchParams(window.location.search).has("codigo");
+
 const state = {
   pendingPrompt: false,
   accessCode: "",
@@ -177,7 +181,7 @@ const translations = {
     signOut: "Cerrar sesión",
     accountLabel: "Tu cuenta",
     authTitle: "Entra a AllAIs",
-    authSubtitle: "Entra con tu cuenta de Google o con tu email. No necesitas contraseña.",
+    authSubtitle: "Entra con tu cuenta de Google. No necesitas contraseña.",
     accessHint: "¿Tienes tu código promocional? También puedes entrar con él.",
     consentHtml: 'Acepto el <a href="/privacidad.html" target="_blank" rel="noopener">aviso de privacidad</a>',
     consentNeeded: "Acepta el aviso de privacidad para continuar.",
@@ -376,7 +380,7 @@ const translations = {
     signOut: "Sign out",
     accountLabel: "Your account",
     authTitle: "Sign in to AllAIs",
-    authSubtitle: "Sign in with your Google account or your email. No password needed.",
+    authSubtitle: "Sign in with your Google account. No password needed.",
     accessHint: "Have a promo code? You can also sign in with it.",
     consentHtml: 'I accept the <a href="/privacidad.html" target="_blank" rel="noopener">privacy notice</a>',
     consentNeeded: "Accept the privacy notice to continue.",
@@ -575,7 +579,7 @@ const translations = {
     signOut: "Se déconnecter",
     accountLabel: "Votre compte",
     authTitle: "Accéder à AllAIs",
-    authSubtitle: "Connectez-vous avec votre compte Google ou votre email. Aucun mot de passe nécessaire.",
+    authSubtitle: "Connectez-vous avec votre compte Google. Aucun mot de passe nécessaire.",
     accessHint: "Vous avez un code promotionnel ? Vous pouvez aussi l'utiliser pour entrer.",
     consentHtml: 'J\'accepte l\'<a href="/privacidad.html" target="_blank" rel="noopener">avis de confidentialité</a>',
     consentNeeded: "Acceptez l'avis de confidentialité pour continuer.",
@@ -1042,7 +1046,7 @@ function openAuthDialog() {
     trackEvent("access_code_view", { language: state.language });
   }
   window.setTimeout(() => {
-    if (!isAuthenticated()) elements.accessCodeInput.focus({ preventScroll: true });
+    if (!isAuthenticated()) (EMAIL_ACCESS_ENABLED ? elements.accessCodeInput : elements.googleButton).focus({ preventScroll: true });
     else elements.loginButton.focus({ preventScroll: true });
   }, 60);
   // Cargar info de suscripción al abrir el diálogo (solo para usuarios con sesión Firebase)
@@ -1069,7 +1073,7 @@ function renderAccount() {
   elements.limitNote.textContent = limitNoteText(copy);
   elements.accountAvatar.classList.toggle("is-guest", !signed);
   elements.googleButton.hidden = signed;
-  elements.authDivider.hidden = signed;
+  elements.authDivider.hidden = signed || !EMAIL_ACCESS_ENABLED;
   document.getElementById("googleConsent").hidden = signed;
   elements.topbarAccount.classList.toggle("is-signed", signed);
   elements.topbarAccount.setAttribute("aria-label", signed ? `${copy.accountLabel}: ${name}` : copy.signIn);
@@ -1409,7 +1413,7 @@ function drawAttentionToAccess() {
   elements.loginBox.classList.remove("needs-attention");
   void elements.loginBox.offsetWidth;
   elements.loginBox.classList.add("needs-attention");
-  elements.accessCodeInput.focus({ preventScroll: false });
+  (EMAIL_ACCESS_ENABLED ? elements.accessCodeInput : elements.googleButton).focus({ preventScroll: false });
   window.setTimeout(() => {
     elements.loginBox.classList.remove("needs-attention");
   }, 1600);
@@ -3413,6 +3417,7 @@ function bindEvents() {
 }
 
 async function init() {
+  if (EMAIL_ACCESS_ENABLED) elements.loginBox.classList.remove("email-off");
   localStorage.removeItem("nni_access_code");
   state.accessCode = "";
   elements.accessCodeInput.value = "";

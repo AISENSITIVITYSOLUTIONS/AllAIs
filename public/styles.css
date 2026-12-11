@@ -605,6 +605,11 @@ img {
   filter: brightness(1.08);
 }
 
+/* Sin acceso por email: la caja solo aparece con sesión iniciada (botón Salir). */
+.login-box.email-off:not(.authenticated) {
+  display: none;
+}
+
 .login-box.authenticated .password-field {
   display: none;
 }

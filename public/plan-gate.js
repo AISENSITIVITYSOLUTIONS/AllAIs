@@ -69,7 +69,7 @@
       recommended: "Recomendado",
       choose: (n) => `Elegir ${n}`,
       skip: "Prefiero explorar primero",
-      legal: "Pagos seguros con Mercado Pago. Puedes cambiar o cancelar tu plan en cualquier momento desde \"Tu cuenta\".",
+      legal: "Pagos seguros con PayPal o Mercado Pago. Puedes cambiar o cancelar tu plan en cualquier momento desde \"Tu cuenta\".",
       working: "Un momento…",
       ok_mock: "Listo. Tu plan de prueba quedó activo.",
     },
@@ -89,7 +89,7 @@
       recommended: "Recommended",
       choose: (n) => `Choose ${n}`,
       skip: "I'd rather explore first",
-      legal: "Secure payments with Mercado Pago. You can change or cancel your plan anytime from \"Your account\".",
+      legal: "Secure payments with PayPal or Mercado Pago. You can change or cancel your plan anytime from \"Your account\".",
       working: "One moment…",
       ok_mock: "Done. Your trial plan is active.",
     },
@@ -109,7 +109,7 @@
       recommended: "Recommandé",
       choose: (n) => `Choisir ${n}`,
       skip: "Je préfère explorer d'abord",
-      legal: "Paiements sécurisés avec Mercado Pago. Vous pouvez changer ou annuler votre offre à tout moment depuis « Votre compte ».",
+      legal: "Paiements sécurisés avec PayPal ou Mercado Pago. Vous pouvez changer ou annuler votre offre à tout moment depuis « Votre compte ».",
       working: "Un instant…",
       ok_mock: "C'est fait. Votre offre d'essai est active.",
     }
@@ -301,6 +301,9 @@
       });
       foot.append(skip);
     }
+    // Sello "Pago seguro" con logotipos oficiales (lo construye billing.js).
+    const seal = window.AllAIsBilling?.securePaySeal?.({ note: false });
+    if (seal) foot.append(seal);
     foot.append(el("p", { class: "gate-legal" }, t.legal));
 
     sheet.append(head, msg, hero, grid, foot);

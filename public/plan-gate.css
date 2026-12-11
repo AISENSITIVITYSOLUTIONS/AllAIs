@@ -297,3 +297,4 @@
 @media (prefers-reduced-motion: reduce) {
   .plan-gate-overlay, .plan-gate-sheet { transition: opacity 120ms ease; transform: none !important; }
 }
+.plan-gate-foot .pay-seal-wrap { margin: 6px 0 10px; }

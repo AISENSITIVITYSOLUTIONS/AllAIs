@@ -611,6 +611,46 @@ const STYLES = `
   box-shadow: 0 12px 30px rgba(104, 160, 255, 0.35);
   filter: brightness(1.05);
 }
+/* Sello "Pago seguro": candado + logotipos oficiales de PayPal y Mercado Pago.
+   Los logotipos van sobre una ficha blanca para respetar sus colores oficiales
+   (ambas marcas piden fondo claro para la versión a color). */
+.pay-seal {
+  display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 10px 14px; margin: 0 auto; padding: 10px 14px;
+  border: 1px solid rgba(52,211,153,.28); border-radius: 14px;
+  background: linear-gradient(135deg, rgba(16,185,129,.10), rgba(59,130,246,.06));
+}
+.pay-seal-lock { display: inline-flex; align-items: center; gap: 8px; text-align: left; }
+.pay-seal-lock svg { width: 22px; height: 22px; flex: none; color: #34d399; }
+.pay-seal-lock b { display: block; font-size: .86rem; font-weight: 800; letter-spacing: .02em; color: #d1fae5; line-height: 1.15; }
+.pay-seal-lock small { display: block; font-size: .72rem; color: #9db2ce; line-height: 1.25; }
+.pay-seal-logos { display: inline-flex; align-items: center; gap: 8px; }
+.pay-chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 34px; padding: 0 12px; border-radius: 9px; background: #fff;
+  box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 4px 12px -6px rgba(0,0,0,.5);
+}
+.pay-chip img { display: block; height: 20px; width: auto; }
+.pay-chip.is-mp img { height: 22px; }
+.pay-seal-wrap { margin-top: 10px; }
+.pay-seal-wrap .pay-seal-note, .billing-foot .pay-seal-note { margin: 8px auto 0; max-width: 520px; font-size: .74rem; line-height: 1.4; color: #7d93b1; text-align: center; }
+@media (max-width: 520px) {
+  .pay-seal { padding: 10px; }
+  .pay-chip { height: 30px; padding: 0 10px; }
+  .pay-chip img { height: 17px; }
+  .pay-chip.is-mp img { height: 19px; }
+}
+/* Logotipo dentro de la tarjeta del selector de pasarela. */
+.payment-gateway-logo {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; max-width: 240px; height: 84px; border-radius: 16px; background: #fff;
+  box-shadow: 0 10px 30px -12px rgba(0,0,0,.6);
+}
+.payment-gateway-logo img { display: block; height: 38px; width: auto; }
+.payment-gateway-logo.is-mp img { height: 44px; }
+.sr-only-pay { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.payment-gateway-seal { text-align: center; margin-top: -16px; }
+
 `;
 
 function node(tag, attrs = {}, text = "") {
@@ -627,6 +667,43 @@ function svg(className, inner, viewBox = "0 0 24 24") {
   element.setAttribute("class", className);
   element.innerHTML = inner;
   return element;
+}
+
+// Sello "Pago seguro" con los logotipos oficiales (public/assets/pay/).
+// Se usa en el diálogo de planes, en el selector de pasarela y en plan-gate.js.
+const PAY_LOGOS = {
+  paypal: { src: "/assets/pay/paypal.svg", alt: "PayPal", cls: "is-pp" },
+  mercado_pago: { src: "/assets/pay/mercadopago.svg", alt: "Mercado Pago", cls: "is-mp" }
+};
+
+function payLogo(id, className) {
+  const logo = PAY_LOGOS[id];
+  const box = node("span", { class: `${className} ${logo.cls}` });
+  box.append(node("img", { src: logo.src, alt: logo.alt, width: "120", height: "32", loading: "lazy", decoding: "async" }));
+  return box;
+}
+
+function lockIcon() {
+  return svg("", '<path d="M12 2.5 4.5 5.4v5.9c0 4.6 3.1 8.8 7.5 10.2 4.4-1.4 7.5-5.6 7.5-10.2V5.4L12 2.5Z" fill="currentColor" opacity=".18"/><path d="M12 2.5 4.5 5.4v5.9c0 4.6 3.1 8.8 7.5 10.2 4.4-1.4 7.5-5.6 7.5-10.2V5.4L12 2.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><rect x="8.6" y="10.6" width="6.8" height="5.4" rx="1.2" fill="currentColor"/><path d="M10 10.6V9.3a2 2 0 0 1 4 0v1.3" fill="none" stroke="currentColor" stroke-width="1.6"/>');
+}
+
+function securePaySeal({ note = true, logos: withLogos = true } = {}) {
+  const wrap = node("div", { class: "pay-seal-wrap" });
+  const seal = node("div", { class: "pay-seal", role: "group", "aria-label": "Pago seguro con PayPal o Mercado Pago" });
+  const lock = node("span", { class: "pay-seal-lock" });
+  const text = node("span", {});
+  text.append(node("b", {}, "Pago seguro"), node("small", {}, "Conexión cifrada"));
+  lock.append(lockIcon(), text);
+  const logos = node("span", { class: "pay-seal-logos" });
+  logos.append(payLogo("paypal", "pay-chip"), payLogo("mercado_pago", "pay-chip"));
+  seal.append(lock);
+  if (withLogos) seal.append(logos);
+  wrap.append(seal);
+  if (note) {
+    wrap.append(node("p", { class: "pay-seal-note" },
+      "Pagas directamente en PayPal o Mercado Pago. AllAIs nunca ve ni guarda los datos de tu tarjeta."));
+  }
+  return wrap;
 }
 
 function checkIcon() {
@@ -921,8 +998,8 @@ function buildDialog() {
   const foot = node("footer", { class: "billing-foot" });
   foot.append(
     node("p", {}, "Cada consulta corresponde a una respuesta de un modelo; la búsqueda web y los archivos tienen límites propios."),
-    node("p", {}, "Pagos seguros con PayPal o Mercado Pago.")
   );
+  foot.append(securePaySeal());
 
   sheet.append(close, eyebrow, head, exitPanel(), grid, launchStrip(), manage, message, foot);
   dialog.append(sheet);
@@ -1097,16 +1174,16 @@ function selectPaymentGateway() {
 
     // PayPal option
     const paypalCard = node("div", { class: "payment-gateway-option" });
-    const paypalIcon = node("div", { class: "payment-gateway-icon paypal-icon" }, "🅿️");
-    const paypalName = node("h3", { class: "payment-gateway-name" }, "PayPal");
+    const paypalIcon = payLogo("paypal", "payment-gateway-logo");
+    const paypalName = node("h3", { class: "sr-only-pay" }, "PayPal");
     const paypalDesc = node("p", { class: "payment-gateway-description" }, "Rápido y seguro con tu cuenta PayPal");
     const paypalBtn = node("button", { type: "button", class: "payment-gateway-button" }, "Seleccionar PayPal");
     paypalCard.append(paypalIcon, paypalName, paypalDesc, paypalBtn);
 
     // Mercado Pago option
     const mpCard = node("div", { class: "payment-gateway-option" });
-    const mpIcon = node("div", { class: "payment-gateway-icon mp-icon" }, "💳");
-    const mpName = node("h3", { class: "payment-gateway-name" }, "Mercado Pago");
+    const mpIcon = payLogo("mercado_pago", "payment-gateway-logo");
+    const mpName = node("h3", { class: "sr-only-pay" }, "Mercado Pago");
     const mpDesc = node("p", { class: "payment-gateway-description" }, "Paga con tarjeta, transferencia o billetera");
     const mpBtn = node("button", { type: "button", class: "payment-gateway-button" }, "Seleccionar Mercado Pago");
     mpCard.append(mpIcon, mpName, mpDesc, mpBtn);
@@ -1117,7 +1194,11 @@ function selectPaymentGateway() {
     const cancelBtn = node("button", { type: "button", class: "payment-gateway-cancel" }, "Cancelar");
     footer.append(cancelBtn);
 
-    container.append(header, optionsGrid, footer);
+    const seal = node("div", { class: "payment-gateway-seal" });
+    // Los logotipos ya están arriba en grande: aquí basta el candado y la nota.
+    seal.append(securePaySeal({ logos: false }));
+
+    container.append(header, optionsGrid, seal, footer);
     dlg.append(container);
     document.body.append(dlg);
 
@@ -1388,6 +1469,8 @@ function publishPublicApi() {
   window.AllAIsBilling.refreshStatus = () => refreshStatus();
   // Lectura síncrona del último estado conocido (tras refreshStatus).
   window.AllAIsBilling.hasSubscription = () => hasLiveSubscription();
+  // Sello "Pago seguro" para otras pantallas (plan-gate.js).
+  window.AllAIsBilling.securePaySeal = (opts) => securePaySeal(opts);
   window.AllAIsBilling.currentStatus = () => ({ status: current.status, plan: current.plan });
 }
 

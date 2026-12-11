@@ -241,4 +241,4 @@ function unsubscribePage(done) {
 <body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#0a1628;color:#e6eefa;font-family:system-ui,Arial,sans-serif"><main style="max-width:420px;padding:24px;text-align:center"><h1 style="font-size:20px">AllAIs</h1><p>${message}</p><p><a href="${SITE}" style="color:#93c5fd">Volver a AllAIs</a></p></main></body></html>`;
 }
 
-module.exports = { isFatalSmtpError, TEMPLATES, COLLECTION, mailingId, isConfigured, render, selectRecipients, runCampaign, unsubscribe, unsubscribePage, unsubscribeUrl };
+module.exports = { isFatalSmtpError, TEMPLATES, COLLECTION, mailingId, isConfigured, transportFromEnv, render, selectRecipients, runCampaign, unsubscribe, unsubscribePage, unsubscribeUrl };

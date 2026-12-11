@@ -1,4 +1,5 @@
 const { onRequest } = require("firebase-functions/v2/https");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getAuth } = require("firebase-admin/auth");
@@ -13,6 +14,7 @@ const videoModels = require("./video-models");
 const { consumeUsage, readUsage, refundUsage, consumeMedia, readMedia } = require("./quota");
 const { applyFreeTier } = require("./free-tier");
 const campaign = require("./campaign");
+const dailyReport = require("./daily-report");
 const { founderStatus } = require("./plans");
 const { parseOwnStorageUrl } = require("./media-download");
 
@@ -840,6 +842,17 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
         sendJson(response, 200, await adminStats(days));
         return;
       }
+      if (path === "/admin/daily-report" && request.method === "POST") {
+        // Envía ahora el reporte diario solo a quien lo pide (prueba desde el panel o curl).
+        try {
+          const result = await dailyReport.sendDailyReport({ db, to: adminUser.email });
+          sendJson(response, 200, result);
+        } catch (error) {
+          console.error("AllAIs daily report (manual)", error);
+          sendJson(response, error.status || 500, { error: error.status ? error.message : "No se pudo enviar el reporte." });
+        }
+        return;
+      }
       if (path === "/admin/campaign" && request.method === "POST") {
         // Correos de campaña a cuentas registradas. Por defecto es simulación (dryRun).
         try {
@@ -1572,3 +1585,17 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
 
 // Cobros con Mercado Pago (módulo independiente).
 exports.billing = require("./billing").billing;
+
+// Reporte diario por correo (visitas, conteo general, pauta y redes), 8:00 CDMX.
+// Destinatarios en DAILY_REPORT_TO; credenciales opcionales en functions/.env
+// (ver functions/daily-report.js). Deploy: --only "functions:dailyReport".
+exports.dailyReport = onSchedule({
+  schedule: "0 8 * * *",
+  timeZone: "America/Mexico_City",
+  region: "us-central1",
+  timeoutSeconds: 120,
+  retryCount: 1
+}, async () => {
+  const result = await dailyReport.sendDailyReport({ db });
+  console.log("AllAIs daily report", result);
+});

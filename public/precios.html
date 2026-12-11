@@ -397,6 +397,17 @@
       .wl-msg { margin: 0; font-size: 13.5px; }
       .wl-msg.is-ok { color: #8fe3b0; }
       .wl-msg.is-error { color: #ff9c9c; }
+      /* Sello "Pago seguro" (mismo diseño que billing.js) */
+      .pay-seal-wrap { text-align: center; margin: 0 0 18px; }
+      .pay-seal { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; padding: 10px 14px; border: 1px solid rgba(52,211,153,.28); border-radius: 14px; background: linear-gradient(135deg, rgba(16,185,129,.10), rgba(59,130,246,.06)); }
+      .pay-seal-lock { display: inline-flex; align-items: center; gap: 8px; text-align: left; }
+      .pay-seal-lock svg { width: 22px; height: 22px; flex: none; color: #34d399; }
+      .pay-seal-lock b { display: block; font-size: .86rem; font-weight: 800; letter-spacing: .02em; color: #d1fae5; line-height: 1.15; }
+      .pay-seal-lock small { display: block; font-size: .72rem; color: #9db2ce; line-height: 1.25; }
+      .pay-seal-logos { display: inline-flex; align-items: center; gap: 8px; }
+      .pay-chip { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 12px; border-radius: 9px; background: #fff; box-shadow: 0 4px 12px -6px rgba(0,0,0,.5); }
+      .pay-chip img { display: block; height: 20px; width: auto; }
+      .pay-chip.is-mp img { height: 22px; }
     </style>
   </head>
   <body>
@@ -486,7 +497,19 @@
       </section>
 
       <section class="notes">
-        <p>Los precios están en pesos mexicanos (MXN). El cobro se realiza con <strong>Mercado Pago</strong>; puedes cancelar en cualquier momento desde "Tu cuenta".</p>
+        <div class="pay-seal-wrap">
+          <div class="pay-seal" role="group" aria-label="Pago seguro con PayPal o Mercado Pago">
+            <span class="pay-seal-lock">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4.5 5.4v5.9c0 4.6 3.1 8.8 7.5 10.2 4.4-1.4 7.5-5.6 7.5-10.2V5.4L12 2.5Z" fill="currentColor" opacity=".18"/><path d="M12 2.5 4.5 5.4v5.9c0 4.6 3.1 8.8 7.5 10.2 4.4-1.4 7.5-5.6 7.5-10.2V5.4L12 2.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><rect x="8.6" y="10.6" width="6.8" height="5.4" rx="1.2" fill="currentColor"/><path d="M10 10.6V9.3a2 2 0 0 1 4 0v1.3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span><b>Pago seguro</b><small>Conexión cifrada</small></span>
+            </span>
+            <span class="pay-seal-logos">
+              <span class="pay-chip is-pp"><img src="/assets/pay/paypal.svg" alt="PayPal" width="120" height="32" loading="lazy" /></span>
+              <span class="pay-chip is-mp"><img src="/assets/pay/mercadopago.svg" alt="Mercado Pago" width="120" height="32" loading="lazy" /></span>
+            </span>
+          </div>
+        </div>
+        <p>Los precios están en pesos mexicanos (MXN). El cobro se realiza con <strong>PayPal</strong> o <strong>Mercado Pago</strong>: pagas directamente en su sitio y AllAIs nunca ve ni guarda los datos de tu tarjeta. Puedes cancelar en cualquier momento desde "Tu cuenta".</p>
         <p>¿Dudas sobre el plan correcto? <a href="/">Entra a la app</a> y empieza con el modo gratuito. Puedes cambiar o cancelar más tarde sin pérdida de datos.</p>
       </section>
 

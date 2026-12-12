@@ -1273,7 +1273,33 @@ function appendUpgradeOffer(responseContent, planId, isMonthly) {
   responseContent.appendChild(wrap);
 }
 
+// Muro de pago obligatorio: una cuenta sin plan que agotó su cupo gratis (12 de
+// cortesía y después 2 al día) ve la pantalla de planes sin poder cerrarla.
+// Solo puede suscribirse (PayPal o Mercado Pago) o salir de su cuenta. El cupo
+// lo sigue aplicando el backend; esto solo evita que se cierre la pantalla.
+function paywallShouldLock() {
+  return state.authMode === "email" && !state.plan && Boolean(state.quota) && state.quota.remaining <= 0;
+}
+
+let paywallRetry = null;
+function syncPaywall() {
+  const billing = window.AllAIsBilling;
+  if (!billing?.lock) {
+    // billing.js es un módulo y puede cargar después: reintentamos en breve.
+    if (paywallShouldLock() && !paywallRetry) {
+      paywallRetry = window.setTimeout(() => { paywallRetry = null; syncPaywall(); }, 400);
+    }
+    return;
+  }
+  if (paywallShouldLock()) {
+    billing.lock({ onSignOut: () => logout() });
+  } else if (billing.isLocked?.()) {
+    billing.unlock();
+  }
+}
+
 function renderQuota() {
+  syncPaywall();
   const note = elements.quotaNote;
   if (!note) return;
   const quota = state.quota;

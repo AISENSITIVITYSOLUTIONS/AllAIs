@@ -651,6 +651,22 @@ const STYLES = `
 .sr-only-pay { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .payment-gateway-seal { text-align: center; margin-top: -16px; }
 
+/* Muro de pago obligatorio: sin botón de cerrar ni salida a la cuenta gratuita. */
+.billing-dialog.is-locked .billing-close,
+.billing-dialog.is-locked .billing-exit-links { display: none; }
+.billing-lock {
+  margin: 0 0 18px; padding: 14px 16px; border-radius: 14px;
+  border: 1px solid rgba(251,191,36,.45); background: rgba(251,191,36,.08);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
+}
+.billing-lock[hidden] { display: none; }
+.billing-lock p { margin: 0; color: var(--bp-ink, #e8eefc); font-size: 14px; line-height: 1.45; flex: 1 1 260px; }
+.billing-lock-out {
+  background: transparent; color: var(--bp-muted, #9fb0d0); border: 1px solid rgba(159,176,208,.4);
+  border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.billing-lock-out:hover { color: var(--bp-ink, #e8eefc); border-color: var(--bp-ink, #e8eefc); }
+.billing-lock-out:focus-visible { outline: 3px solid rgba(59,130,246,.45); outline-offset: 2px; }
 `;
 
 function node(tag, attrs = {}, text = "") {
@@ -901,6 +917,79 @@ function launchCard() {
   return card;
 }
 
+// Muro de pago obligatorio. Cuando una cuenta gratuita agota su cupo, app.js
+// llama a AllAIsBilling.lock(): el diálogo de planes se abre y no se puede
+// cerrar. Las únicas salidas son suscribirse (PayPal o Mercado Pago) o salir
+// de la cuenta. Si el diálogo se cierra para mostrar el selector de pago o el
+// aviso previo a Mercado Pago y la persona cancela, se vuelve a abrir solo.
+const paywall = { locked: false, onSignOut: null, timer: null, polls: 0 };
+
+function lockPaywall({ onSignOut } = {}) {
+  if (!dialog) return;
+  paywall.onSignOut = typeof onSignOut === "function" ? onSignOut : null;
+  if (!paywall.locked) {
+    paywall.locked = true;
+    paywall.polls = 0;
+    trackEvent("paywall_locked");
+  }
+  dialog.classList.add("is-locked");
+  const panel = document.getElementById("billingLock");
+  if (panel) panel.hidden = false;
+  dialog.querySelector(".billing-sheet")?.classList.remove("is-exit");
+  ensurePaywallOpen();
+  if (!paywall.timer) paywall.timer = window.setInterval(paywallTick, 800);
+}
+
+function unlockPaywall() {
+  if (!paywall.locked) return;
+  paywall.locked = false;
+  paywall.onSignOut = null;
+  if (paywall.timer) { window.clearInterval(paywall.timer); paywall.timer = null; }
+  if (!dialog) return;
+  dialog.classList.remove("is-locked");
+  const panel = document.getElementById("billingLock");
+  if (panel) panel.hidden = true;
+  if (dialog.open) dialog.close();
+}
+
+function ensurePaywallOpen() {
+  if (!paywall.locked || !dialog || dialog.open) return;
+  // No tapar el selector de pago, el aviso de Mercado Pago ni el inicio de sesión.
+  if (document.querySelector("dialog[open]")) return;
+  setMessage("");
+  dialog.showModal();
+  refreshStatus();
+}
+
+function paywallTick() {
+  if (!paywall.locked) return;
+  ensurePaywallOpen();
+  // Cada ~30 s revisamos si la suscripción ya quedó activa (p. ej. el webhook
+  // llegó después del regreso del checkout). Si sí, recargamos para que el
+  // backend entregue el cupo del plan nuevo.
+  paywall.polls += 1;
+  if (paywall.polls % 38 === 0) {
+    refreshStatus().then(() => {
+      if (paywall.locked && current.status === "active") window.location.reload();
+    }).catch(() => {});
+  }
+}
+
+function lockPanel() {
+  const panel = node("div", { class: "billing-lock", id: "billingLock", role: "note", hidden: "" });
+  panel.append(node("p", {}, "Usaste todas tus consultas gratuitas. Para seguir usando AllAIs, elige un plan y paga con PayPal o Mercado Pago."));
+  const out = node("button", { type: "button", class: "billing-lock-out" }, "Salir de mi cuenta");
+  out.addEventListener("click", () => {
+    trackEvent("paywall_sign_out");
+    const signOut = paywall.onSignOut;
+    unlockPaywall();
+    if (signOut) signOut();
+    else window.AllAIsAuth?.signOut?.().catch(() => {}).finally(() => window.location.reload());
+  });
+  panel.append(out);
+  return panel;
+}
+
 // "¿Nada te convence? Entonces…": última oferta antes de cerrar, una vez por visita.
 let exitOfferShown = false;
 let founderSeatsText = "";
@@ -946,6 +1035,8 @@ function exitPanel() {
 // Cerrar el diálogo: la primera vez en la visita, si la persona no tiene plan y el
 // Precio fundador sigue abierto, se muestra la última oferta en lugar de cerrar.
 function requestClose() {
+  // Muro de pago: con el cupo gratis agotado no se puede cerrar (Esc, fondo ni ×).
+  if (paywall.locked) return;
   const sheet = dialog.querySelector(".billing-sheet");
   const offer = !exitOfferShown && promoOpen() && founderPhase() && !hasLiveSubscription() && current.status !== "pending";
   if (offer && !sheet.classList.contains("is-exit")) {
@@ -1001,7 +1092,7 @@ function buildDialog() {
   );
   foot.append(securePaySeal());
 
-  sheet.append(close, eyebrow, head, exitPanel(), grid, launchStrip(), manage, message, foot);
+  sheet.append(close, eyebrow, head, lockPanel(), exitPanel(), grid, launchStrip(), manage, message, foot);
   dialog.append(sheet);
   dialog.addEventListener("click", (event) => { if (event.target === dialog) requestClose(); });
   // Esc: misma regla que el botón de cerrar.
@@ -1472,6 +1563,10 @@ function publishPublicApi() {
   // Sello "Pago seguro" para otras pantallas (plan-gate.js).
   window.AllAIsBilling.securePaySeal = (opts) => securePaySeal(opts);
   window.AllAIsBilling.currentStatus = () => ({ status: current.status, plan: current.plan });
+  // Muro de pago obligatorio (cupo gratis agotado): ver lockPaywall().
+  window.AllAIsBilling.lock = (opts) => lockPaywall(opts);
+  window.AllAIsBilling.unlock = () => unlockPaywall();
+  window.AllAIsBilling.isLocked = () => paywall.locked;
 }
 
 function start() {

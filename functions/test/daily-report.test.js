@@ -146,3 +146,14 @@ test("ingestAds exige el token, valida y guarda; el reporte lee ayer y el mes", 
   const sinDatos = await collectMarketing({ env: {}, fetchImpl: fakeFetch([]), now: NOW, db: { collection: () => ({ where: () => ({ where: () => ({ limit: () => ({ get: async () => ({ forEach: () => {} }) }) }) }) }) } });
   assert.equal(sinDatos.googleAds.configured, false);
 });
+
+test("sin META_IG_USER_ID toma el Instagram ligado a la página", async () => {
+  const env = { META_ACCESS_TOKEN: "t", META_PAGE_ID: "p1" };
+  const fetchImpl = fakeFetch([
+    ["ig9/media", { data: [{ caption: "Hola", timestamp: "2026-12-10T17:00:00+0000", like_count: 3, comments_count: 0 }] }],
+    ["p1/posts", { data: [] }],
+    ["p1?", { instagram_business_account: { id: "ig9" } }]
+  ]);
+  const m = await collectMarketing({ env, fetchImpl, now: NOW });
+  assert.equal(m.instagram.posts[0].likes, 3);
+});

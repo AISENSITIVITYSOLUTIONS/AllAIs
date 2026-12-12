@@ -179,9 +179,16 @@ async function facebookPosts({ env, fetchImpl, since }) {
 
 async function instagramPosts({ env, fetchImpl, since }) {
   const token = env.META_PAGE_TOKEN || env.META_ACCESS_TOKEN;
-  if (!env.META_IG_USER_ID || !token) return { configured: false, missing: "META_IG_USER_ID" };
+  if (!token || (!env.META_IG_USER_ID && !env.META_PAGE_ID)) return { configured: false, missing: "META_IG_USER_ID o META_PAGE_ID" };
+  // Sin META_IG_USER_ID se toma la cuenta de Instagram ligada a la página.
+  let igUser = env.META_IG_USER_ID;
+  if (!igUser) {
+    const page = await getJson(fetchImpl, graph(env.META_PAGE_ID, { fields: "instagram_business_account", access_token: token }, env));
+    igUser = page.instagram_business_account?.id;
+    if (!igUser) return { configured: false, missing: "una cuenta de Instagram ligada a la página" };
+  }
   const fields = "caption,timestamp,permalink,like_count,comments_count,comments.limit(3){text,username,timestamp}";
-  const data = await getJson(fetchImpl, graph(`${env.META_IG_USER_ID}/media`, { fields, limit: "25", access_token: token }, env));
+  const data = await getJson(fetchImpl, graph(`${igUser}/media`, { fields, limit: "25", access_token: token }, env));
   const posts = (data.data || [])
     .filter((p) => toDate(p.timestamp) >= since)
     .map((p) => ({

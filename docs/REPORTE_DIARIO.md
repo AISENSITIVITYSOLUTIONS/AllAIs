@@ -19,7 +19,7 @@ Usa las mismas reglas que `/admin.html`: no cuentan las visitas ni el consumo de
 | `META_AD_ACCOUNT_ID` | Cuenta publicitaria (número de `act_…`) | Para Meta Ads |
 | `META_PAGE_ID` | ID de la página de Facebook de AllAIs | Para posts de Facebook |
 | `META_PAGE_TOKEN` | Token de la página, si el de sistema no basta | No |
-| `META_IG_USER_ID` | ID de la cuenta de Instagram profesional ligada a la página | Para posts de Instagram |
+| `META_IG_USER_ID` | Opcional: sin él se usa el Instagram ligado a `META_PAGE_ID` | No |
 | `ADS_INGEST_TOKEN` | Token largo (32+ caracteres) que comparte el script de Google Ads (`scripts/google-ads-reporte.js`) | Para Google Ads (sin costo) |
 | `WINDSOR_API_KEY` | Opcional, alternativa de pago: API de Windsor.ai con Google Ads y LinkedIn Ads conectados | No |
 

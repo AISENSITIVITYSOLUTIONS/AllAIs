@@ -84,10 +84,10 @@ test("la baja detiene todos los correos siguientes", async () => {
   const token = db.data.get("mailing").get(mailingId("ana@example.com")).token;
   assert.equal(await unsubscribe({ db, token }), true);
   assert.equal(await unsubscribe({ db, token: "no-existe" }), false);
-  const r = await runCampaign({ db, templateId: "fundador_abre", dryRun: false, env: ENV, transport, now: DIC, admins: ["fdealbam@nni.ai"], left: 97 });
+  const r = await runCampaign({ db, templateId: "fundador_abre", dryRun: false, env: ENV, transport, now: DIC, admins: ["fdealbam@nni.ai"], left: 87 });
   assert.deepEqual(outbox.slice(2).map((m) => m.to), ["beto@example.com"]);
   assert.equal(r.skipped.optOut, 2);
-  assert.match(outbox[2].text, /Quedan 97 lugares de 100/);
+  assert.match(outbox[2].text, /Quedan 87 lugares de 100/);
 });
 
 test("cada plantilla solo se envía dentro de su fecha", async () => {
@@ -132,4 +132,10 @@ test("un bloqueo de inicio de sesión de Gmail detiene el lote al primer intento
   assert.equal(r.sent, 0);
   assert.equal(intentos, 1);
   assert.equal(isFatalSmtpError(new Error("Connection timeout")), false);
+});
+
+test("con casi todos los lugares libres no se muestra el conteo", () => {
+  assert.match(render("fundador_quedan", { unsubscribeUrl: "x", left: 100 }).text, /Son solo 100 lugares\./);
+  assert.doesNotMatch(render("fundador_quedan", { unsubscribeUrl: "x", left: 95 }).text, /Quedan/);
+  assert.match(render("fundador_quedan", { unsubscribeUrl: "x", left: 90 }).text, /Quedan 90 lugares de 100\./);
 });

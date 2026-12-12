@@ -32,9 +32,12 @@ function link(campaign) {
   return `${SITE}/?plan=lanzamiento&utm_source=correo&utm_medium=email&utm_campaign=${campaign}`;
 }
 
-const seatsLine = (left) => (Number.isFinite(left) && left > 0
+// El número de lugares solo se muestra cuando ya se ocupó al menos el 10 %.
+// Antes de eso, "Quedan 100 lugares de 100" delata cero ventas y quita urgencia.
+const SEATS_SHOW_AT_OR_BELOW = 90;
+const seatsLine = (left) => (Number.isFinite(left) && left > 0 && left <= SEATS_SHOW_AT_OR_BELOW
   ? (left === 1 ? "Queda 1 lugar de 100." : `Quedan ${left} lugares de 100.`)
-  : "Son 100 lugares.");
+  : "Son solo 100 lugares.");
 
 // Cada plantilla: asunto, párrafos y texto del botón. `left` = lugares de fundador libres.
 const TEMPLATES = {

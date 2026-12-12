@@ -20,9 +20,16 @@ Usa las mismas reglas que `/admin.html`: no cuentan las visitas ni el consumo de
 | `META_PAGE_ID` | ID de la página de Facebook de AllAIs | Para posts de Facebook |
 | `META_PAGE_TOKEN` | Token de la página, si el de sistema no basta | No |
 | `META_IG_USER_ID` | ID de la cuenta de Instagram profesional ligada a la página | Para posts de Instagram |
-| `WINDSOR_API_KEY` | Clave de la API de Windsor.ai, con Google Ads (cuenta 186-380-2613) y LinkedIn Ads conectados allí | Para Google Ads y LinkedIn |
+| `ADS_INGEST_TOKEN` | Token largo (32+ caracteres) que comparte el script de Google Ads (`scripts/google-ads-reporte.js`) | Para Google Ads (sin costo) |
+| `WINDSOR_API_KEY` | Opcional, alternativa de pago: API de Windsor.ai con Google Ads y LinkedIn Ads conectados | No |
 
 Cada fuente es independiente: si falta una credencial o un token vence, esa sección dice qué falta y el correo se envía igual.
+
+## Google Ads sin costo
+
+En Google Ads (cuenta 186-380-2613) → Herramientas → Acciones masivas → Scripts → (+), pega `scripts/google-ads-reporte.js`, pon el mismo token que `ADS_INGEST_TOKEN`, autoriza y prográmalo diario a las 6:00. Cada mañana manda las cifras de ayer a `/api/ads-ingest` (colección `adsDaily`).
+
+LinkedIn Ads solo aparece en el correo cuando hay `WINDSOR_API_KEY`.
 
 ## Deploy
 

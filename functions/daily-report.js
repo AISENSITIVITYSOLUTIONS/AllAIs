@@ -218,15 +218,61 @@ async function windsorAds(connector, { env, fetchImpl }) {
   return { configured: true, yesterday, month };
 }
 
+// Google Ads sin costo: un script dentro de la cuenta de Google Ads (scripts/google-ads-reporte.js)
+// manda cada mañana las cifras de ayer a /api/ads-ingest, que las guarda en adsDaily/<fuente>_<día>.
+const ADS_COLLECTION = "adsDaily";
+
+function cleanAdsRows(rows) {
+  return (Array.isArray(rows) ? rows : []).slice(0, 200).map((r) => ({
+    campaign: String(r?.campaign || "(sin nombre)").slice(0, 120),
+    spend: Math.max(0, Number(r?.spend) || 0),
+    impressions: Math.max(0, Math.floor(Number(r?.impressions) || 0)),
+    clicks: Math.max(0, Math.floor(Number(r?.clicks) || 0)),
+    conversions: Math.max(0, Number(r?.conversions) || 0)
+  }));
+}
+
+async function ingestAds({ db, body, token, env = process.env, now = new Date() }) {
+  const expected = String(env.ADS_INGEST_TOKEN || "");
+  if (!expected || expected.length < 24 || String(token || "") !== expected) throw Object.assign(new Error("No autorizado."), { status: 401 });
+  const source = String(body?.source || "");
+  if (!["google_ads"].includes(source)) throw Object.assign(new Error("Fuente no válida."), { status: 400 });
+  const date = String(body?.date || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw Object.assign(new Error("Fecha no válida."), { status: 400 });
+  const rows = cleanAdsRows(body.rows);
+  await db.collection(ADS_COLLECTION).doc(`${source}_${date}`).set({ source, date, rows, receivedAt: now, account: String(body.account || "").slice(0, 40) });
+  return { ok: true, source, date, campaigns: rows.length };
+}
+
+async function storedAds(source, { db, now }) {
+  if (!db) return { configured: false, missing: "el script de Google Ads" };
+  const { day } = previousDayWindow(now);
+  const monthStart = `${day.slice(0, 8)}01`;
+  const snap = await db.collection(ADS_COLLECTION).where("source", "==", source).where("date", ">=", monthStart).limit(40).get();
+  const docs = [];
+  snap.forEach((doc) => docs.push(doc.data()));
+  if (!docs.length) return { configured: false, missing: "el script de Google Ads (aún no manda datos)" };
+  const sumBy = (list) => {
+    const acc = {};
+    for (const d of list) for (const r of d.rows || []) {
+      const c = acc[r.campaign] || (acc[r.campaign] = { campaign: r.campaign, spend: 0, impressions: 0, clicks: 0, conversions: 0 });
+      c.spend += r.spend; c.impressions += r.impressions; c.clicks += r.clicks; c.conversions += r.conversions;
+    }
+    return Object.values(acc).filter((c) => c.spend || c.impressions).sort((a, b) => b.spend - a.spend);
+  };
+  const inMonth = docs.filter((d) => d.date >= monthStart && d.date <= day);
+  return { configured: true, yesterday: sumBy(inMonth.filter((d) => d.date === day)), month: sumBy(inMonth) };
+}
+
 // Cada fuente falla por separado: un token vencido no debe impedir el correo.
-async function collectMarketing({ env = process.env, fetchImpl = globalThis.fetch, now = new Date() } = {}) {
+async function collectMarketing({ env = process.env, fetchImpl = globalThis.fetch, now = new Date(), db = null } = {}) {
   const since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const safe = (fn) => fn().catch((error) => ({ configured: true, error: error.message }));
   const [meta, facebook, instagram, googleAds, linkedin] = await Promise.all([
     safe(() => metaAds({ env, fetchImpl })),
     safe(() => facebookPosts({ env, fetchImpl, since })),
     safe(() => instagramPosts({ env, fetchImpl, since })),
-    safe(() => windsorAds("google_ads", { env, fetchImpl })),
+    safe(() => (env.WINDSOR_API_KEY ? windsorAds("google_ads", { env, fetchImpl }) : storedAds("google_ads", { db, now }))),
     safe(() => windsorAds("linkedin", { env, fetchImpl }))
   ]);
   return { meta, facebook, instagram, googleAds, linkedin };
@@ -303,7 +349,8 @@ function render(report, marketing = null) {
     sections.push({ title: "Pauta", lines: [
       ...adsBlock("Meta Ads", marketing.meta),
       ...adsBlock("Google Ads", marketing.googleAds),
-      ...adsBlock("LinkedIn Ads", marketing.linkedin)
+      // LinkedIn Ads solo aparece cuando hay con qué leerlo (hoy AllAIs no tiene campaña ahí).
+      ...(marketing.linkedin?.configured === false ? [] : adsBlock("LinkedIn Ads", marketing.linkedin))
     ] });
     sections.push({ title: "Redes", lines: [
       ...postsBlock("Facebook", marketing.facebook),
@@ -370,7 +417,7 @@ async function collect(db, { now = new Date(), env = process.env } = {}) {
 async function sendDailyReport({ db, env = process.env, now = new Date(), transport = null, fetchImpl = globalThis.fetch, to = null }) {
   const { isConfigured, transportFromEnv } = require("./campaign");
   if (!transport && !isConfigured(env)) throw Object.assign(new Error("Falta configurar el correo saliente (SMTP_HOST, SMTP_USER, SMTP_PASS)."), { status: 503 });
-  const [report, marketing] = await Promise.all([collect(db, { now, env }), collectMarketing({ env, fetchImpl, now })]);
+  const [report, marketing] = await Promise.all([collect(db, { now, env }), collectMarketing({ env, fetchImpl, now, db })]);
   const mail = render(report, marketing);
   const mailer = transport || transportFromEnv(env);
   const from = env.MAIL_FROM || `AllAIs <${env.SMTP_USER}>`;
@@ -380,4 +427,4 @@ async function sendDailyReport({ db, env = process.env, now = new Date(), transp
   return { ok: true, to: list, day: report.day, subject: mail.subject };
 }
 
-module.exports = { DEFAULT_RECIPIENTS, recipients, previousDayWindow, summarize, collectMarketing, render, collect, sendDailyReport };
+module.exports = { ingestAds, DEFAULT_RECIPIENTS, recipients, previousDayWindow, summarize, collectMarketing, render, collect, sendDailyReport };

@@ -831,6 +831,15 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
       }
     }
 
+    if (path === "/ads-ingest" && request.method === "POST") {
+      // Cifras diarias de pauta que manda el script de Google Ads (scripts/google-ads-reporte.js).
+      try {
+        sendJson(response, 200, await dailyReport.ingestAds({ db, body: request.body || {}, token: request.get("x-ingest-token") }));
+      } catch (error) {
+        sendJson(response, error.status || 500, { error: error.status ? error.message : "No se pudo guardar." });
+      }
+      return;
+    }
     if (path.startsWith("/admin/")) {
       const adminUser = await requireAdmin(request);
       if (!adminUser) {

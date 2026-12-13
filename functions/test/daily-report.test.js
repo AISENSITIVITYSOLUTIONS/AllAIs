@@ -81,7 +81,7 @@ test("sin credenciales, cada fuente dice qué falta y no hace llamadas", async (
   for (const key of ["meta", "facebook", "instagram", "googleAds", "linkedin"]) assert.equal(m[key].configured, false);
   const mail = render(summarize(datos(), { ...previousDayWindow(NOW), env: {} }), m);
   assert.match(mail.text, /Meta Ads: sin conectar \(falta META_ACCESS_TOKEN/);
-  assert.match(mail.text, /Google Ads: sin conectar \(falta WINDSOR_API_KEY\)/);
+  assert.match(mail.text, /Google Ads: sin conectar \(falta el script de Google Ads\)/);
 });
 
 test("lee Meta Ads, posts de Facebook e Instagram y Google Ads; un error no tumba lo demás", async () => {
@@ -98,7 +98,7 @@ test("lee Meta Ads, posts de Facebook e Instagram y Google Ads; un error no tumb
   assert.equal(m.facebook.posts[0].likes, 12);
   assert.equal(m.instagram.posts.length, 1);
   assert.equal(m.googleAds.yesterday[0].spend, 241);
-  assert.match(m.linkedin.error, /no encontrado/);
+  assert.match(m.linkedin.error, /no encontrado/); // con clave de Windsor, LinkedIn sí aparece
   assert.ok(fetchImpl.calls.every((u) => !u.includes("token=undefined")));
 
   const mail = render(summarize(datos(), { ...previousDayWindow(NOW), env: {} }), m);
@@ -120,4 +120,40 @@ test("el HTML escapa el texto que viene de redes", () => {
 
 test("sin SMTP no envía y lo dice", async () => {
   await assert.rejects(sendDailyReport({ db: {}, env: {}, now: NOW }), /SMTP/);
+});
+
+test("ingestAds exige el token, valida y guarda; el reporte lee ayer y el mes", async () => {
+  const { ingestAds } = require("../daily-report");
+  const store = new Map();
+  const db = {
+    collection: () => ({
+      doc: (id) => ({ set: async (v) => store.set(id, v) }),
+      where: (f1, _o1, v1) => ({ where: (f2, _o2, v2) => ({ limit: () => ({ get: async () => {
+        const docs = [...store.values()].filter((d) => d[f1] === v1 && d[f2] >= v2);
+        return { forEach: (fn) => docs.forEach((d) => fn({ data: () => d })) };
+      } }) }) })
+    })
+  };
+  const env = { ADS_INGEST_TOKEN: "t".repeat(32) };
+  await assert.rejects(ingestAds({ db, env, token: "malo", body: {} }), /No autorizado/);
+  await assert.rejects(ingestAds({ db, env: {}, token: "", body: {} }), /No autorizado/);
+  await assert.rejects(ingestAds({ db, env, token: env.ADS_INGEST_TOKEN, body: { source: "google_ads", date: "ayer" } }), /Fecha/);
+  await ingestAds({ db, env, token: env.ADS_INGEST_TOKEN, body: { source: "google_ads", date: "2026-12-10", rows: [{ campaign: "Search MX", spend: 231.4, impressions: 900, clicks: 157 }] } });
+  await ingestAds({ db, env, token: env.ADS_INGEST_TOKEN, body: { source: "google_ads", date: "2026-12-02", rows: [{ campaign: "Search MX", spend: 100, impressions: 100, clicks: 10 }] } });
+  const m = await collectMarketing({ env: {}, fetchImpl: fakeFetch([]), now: NOW, db });
+  assert.equal(m.googleAds.yesterday[0].spend, 231.4);
+  assert.equal(m.googleAds.month[0].spend, 331.4);
+  const sinDatos = await collectMarketing({ env: {}, fetchImpl: fakeFetch([]), now: NOW, db: { collection: () => ({ where: () => ({ where: () => ({ limit: () => ({ get: async () => ({ forEach: () => {} }) }) }) }) }) } });
+  assert.equal(sinDatos.googleAds.configured, false);
+});
+
+test("sin META_IG_USER_ID toma el Instagram ligado a la página", async () => {
+  const env = { META_ACCESS_TOKEN: "t", META_PAGE_ID: "p1" };
+  const fetchImpl = fakeFetch([
+    ["ig9/media", { data: [{ caption: "Hola", timestamp: "2026-12-10T17:00:00+0000", like_count: 3, comments_count: 0 }] }],
+    ["p1/posts", { data: [] }],
+    ["p1?", { instagram_business_account: { id: "ig9" } }]
+  ]);
+  const m = await collectMarketing({ env, fetchImpl, now: NOW });
+  assert.equal(m.instagram.posts[0].likes, 3);
 });

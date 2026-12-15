@@ -656,8 +656,14 @@
               });
             }
             form.reset();
-            setMsg("¡Listo! Te avisaremos a " + email + ". Gracias por tu interés.", "ok");
-            submitEl.textContent = "Reservado ✓";
+            if (data.pending) {
+              // Doble confirmación: el lugar queda reservado al abrir el enlace del correo.
+              setMsg("Te enviamos un enlace a " + email + ". Ábrelo para confirmar tu correo y reservar tu lugar (revisa también spam).", "ok");
+              submitEl.textContent = "Revisa tu correo ✉";
+            } else {
+              setMsg("¡Listo! Tu correo ya estaba confirmado. Te avisaremos a " + email + ".", "ok");
+              submitEl.textContent = "Reservado ✓";
+            }
           } catch (err) {
             setMsg(err.message || "No pudimos guardar tu correo. Inténtalo de nuevo.", "error");
             submitEl.disabled = false;

@@ -150,6 +150,7 @@ async function verifyUser(request) {
   try {
     const token = await getAuth().verifyIdToken(match[1]);
     if (!token.email || !token.email_verified) return null;
+    if (!require("./email-guard").checkEmail(token.email).ok) return null;
     return { uid: token.uid, email: token.email.toLowerCase() };
   } catch {
     return null;

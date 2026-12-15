@@ -18,6 +18,7 @@ const campaign = require("./campaign");
 const dailyReport = require("./daily-report");
 const { founderStatus } = require("./plans");
 const { parseOwnStorageUrl } = require("./media-download");
+const emailGuard = require("./email-guard");
 
 initializeApp();
 const db = getFirestore();
@@ -125,6 +126,8 @@ async function verifyEmailUser(request) {
   try {
     const token = await getAuth().verifyIdToken(match[1]);
     if (!token.email || !token.email_verified) return null;
+    // Correos temporales o desechables no cuentan como cuenta real.
+    if (!emailGuard.checkEmail(token.email).ok) return null;
     const signIn = token.firebase?.sign_in_provider || "";
     return { uid: token.uid, email: token.email.toLowerCase(), name: token.name || "", provider: signIn === "google.com" ? "google" : "email" };
   } catch {
@@ -731,10 +734,40 @@ function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && email.length <= 254 ? email : null;
 }
 
+// Doble confirmación (double opt-in): el registro queda pendiente hasta que la
+// persona abre el enlace que mandamos a su correo. Así nadie entra a la lista
+// con un correo falso o ajeno, y solo los confirmados van a la hoja y a campañas.
+const WAITLIST_CONFIRM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function waitlistConfirmUrl(token) {
+  return `https://allais.nni.ai/api/waitlist/confirmar?t=${token}`;
+}
+
+async function sendWaitlistConfirmation(email, token) {
+  if (!campaign.isConfigured()) throw Object.assign(new Error("smtp-not-configured"), { status: 503 });
+  const nodemailer = require("nodemailer");
+  const port = Number(process.env.SMTP_PORT || 465);
+  const transport = nodemailer.createTransport({ host: process.env.SMTP_HOST, port, secure: port === 465, auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } });
+  const from = process.env.MAIL_FROM || `AllAIs <${process.env.SMTP_USER}>`;
+  const url = waitlistConfirmUrl(token);
+  await transport.sendMail({
+    from,
+    to: email,
+    subject: "Confirma tu correo para reservar tu lugar en AllAIs",
+    text: `Hola:\n\nPara confirmar que este correo es tuyo y reservar tu lugar en AllAIs, abre este enlace:\n${url}\n\nEl enlace vence en 7 días. Si no fuiste tú, ignora este mensaje y no te volveremos a escribir.\n\nAllAIs · NNI`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1b1b2f"><h2 style="color:#5b21b6">Confirma tu correo</h2><p>Para confirmar que este correo es tuyo y reservar tu lugar en <b>AllAIs</b>, pulsa el botón:</p><p style="text-align:center;margin:28px 0"><a href="${url}" style="background:#6d28d9;color:#fff;text-decoration:none;padding:14px 26px;border-radius:10px;font-weight:bold">Confirmar mi correo</a></p><p style="font-size:13px;color:#555">El enlace vence en 7 días. Si no fuiste tú, ignora este mensaje y no te volveremos a escribir.</p><p style="font-size:12px;color:#888">AllAIs · NNI – Neural Network Initiative</p></div>`
+  });
+  transport.close();
+}
+
 async function saveWaitlist(request) {
   const email = isValidEmail(request.body?.email);
   if (!email) {
     return { status: 400, body: { ok: false, error: "Escribe un correo válido." } };
+  }
+  const check = emailGuard.checkEmail(email);
+  if (!check.ok) {
+    return { status: 400, body: { ok: false, error: emailGuard.MESSAGES[check.reason] } };
   }
   if (request.body?.consent !== true) {
     return { status: 400, body: { ok: false, error: "Necesitamos tu consentimiento del aviso de privacidad." } };
@@ -746,10 +779,12 @@ async function saveWaitlist(request) {
 
   // Doc id = correo en minúsculas: una entrada por persona, reenviar actualiza.
   const ref = db.collection("waitlist").doc(email);
+  const existing = await ref.get();
+  const alreadyVerified = existing.exists && existing.get("verified") === true;
   // createdAt solo en el primer alta: create() falla si el doc ya existe, y lo
   // ignoramos para que un reenvío no sobreescriba la fecha original.
-  await ref.create({ email, createdAt: now }).catch(() => {});
-  await ref.set({
+  await ref.create({ email, createdAt: now, verified: false }).catch(() => {});
+  const update = {
     email,
     role,
     priceRange,
@@ -759,12 +794,40 @@ async function saveWaitlist(request) {
     referrer: cleanText(client.referrer),
     utm: cleanText(client.utm),
     browserLanguage: cleanText(client.language, 32)
-  }, { merge: true });
+  };
+  if (alreadyVerified) {
+    await ref.set(update, { merge: true });
+    return { status: 200, body: { ok: true, verified: true } };
+  }
 
-  // Registro también en Google Sheets (si está configurado el webhook).
-  await logToSheet("waitlist", { email, rol: role, rango_precio: priceRange, idioma: cleanText(client.language, 32), utm: cleanText(client.utm) });
+  const token = crypto.randomBytes(24).toString("hex");
+  await ref.set({ ...update, verified: false, verifyToken: token, verifyExpiresAt: new Date(Date.now() + WAITLIST_CONFIRM_TTL_MS) }, { merge: true });
+  await sendWaitlistConfirmation(email, token);
+  return { status: 200, body: { ok: true, verified: false, pending: true } };
+}
 
-  return { status: 200, body: { ok: true } };
+// Abre el enlace del correo: marca el registro como verificado y recién ahí lo
+// manda a la hoja. Devuelve true si quedó confirmado.
+async function confirmWaitlist(token) {
+  const clean = String(token || "").replace(/[^a-f0-9]/gi, "");
+  if (clean.length !== 48) return false;
+  const found = await db.collection("waitlist").where("verifyToken", "==", clean).limit(1).get();
+  if (found.empty) return false;
+  const doc = found.docs[0];
+  const data = doc.data() || {};
+  const expires = data.verifyExpiresAt?.toDate ? data.verifyExpiresAt.toDate() : null;
+  if (expires && expires.getTime() < Date.now()) return false;
+  await doc.ref.set({ verified: true, verifiedAt: FieldValue.serverTimestamp(), verifyToken: FieldValue.delete(), verifyExpiresAt: FieldValue.delete() }, { merge: true });
+  await logToSheet("waitlist", { email: data.email || doc.id, rol: data.role || "", rango_precio: data.priceRange || "", idioma: data.browserLanguage || "", utm: data.utm || "", verificado: "sí" });
+  return true;
+}
+
+function waitlistConfirmPage(ok) {
+  const title = ok ? "¡Correo confirmado!" : "Enlace no válido o vencido";
+  const body = ok
+    ? "Gracias. Tu lugar en AllAIs quedó reservado y te avisaremos de novedades y ofertas de preventa."
+    : "Este enlace ya se usó o venció. Vuelve a dejar tu correo en la página de precios y te mandamos uno nuevo.";
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · AllAIs</title><meta name="robots" content="noindex"></head><body style="font-family:Arial,sans-serif;background:#0f0a1f;color:#f4f0ff;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px"><main style="max-width:460px;text-align:center"><h1 style="color:#c4b5fd">${title}</h1><p style="line-height:1.5">${body}</p><p style="margin-top:28px"><a href="/precios.html" style="color:#fff;background:#6d28d9;padding:12px 22px;border-radius:10px;text-decoration:none">Ver planes de AllAIs</a></p></main></body></html>`;
 }
 
 
@@ -981,6 +1044,24 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
       return;
     }
 
+    // Revisa un correo antes de mandar el enlace de acceso: rechaza correos temporales o inexistentes.
+    if (path === "/email-check" && request.method === "POST") {
+      const check = emailGuard.checkEmail(request.body?.email);
+      sendJson(response, 200, check.ok ? { ok: true } : { ok: false, reason: check.reason, error: emailGuard.MESSAGES[check.reason] });
+      return;
+    }
+
+    if (path === "/waitlist/confirmar" && request.method === "GET") {
+      let ok = false;
+      try {
+        ok = await confirmWaitlist(request.query?.t);
+      } catch (error) {
+        console.error("AllAIs waitlist confirm error", error?.message);
+      }
+      response.status(ok ? 200 : 400).set("Content-Type", "text/html; charset=utf-8").set("Cache-Control", "no-store").send(waitlistConfirmPage(ok));
+      return;
+    }
+
     // Lista de espera "Reservar mi lugar" (Tarea #6). Público, sin sesión.
     if (path === "/waitlist" && request.method === "POST") {
       if (await rateLimited(request, "waitlist")) {
@@ -992,6 +1073,10 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
         sendJson(response, result.status, result.body);
       } catch (error) {
         console.error("AllAIs waitlist error", error?.message);
+        if (error?.status === 503) {
+          sendJson(response, 503, { ok: false, error: "No pudimos enviarte el correo de confirmación. Inténtalo más tarde." });
+          return;
+        }
         sendJson(response, 500, { ok: false, error: "No pudimos guardar tu correo. Inténtalo de nuevo." });
       }
       return;

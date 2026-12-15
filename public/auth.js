@@ -50,12 +50,16 @@ function ready() {
 }
 
 window.AllAIsAuth = {
-  async sendLink(email, language) {
+  // continuePath: página a la que vuelve el enlace (por defecto la app). La lista
+  // de espera de precios.html usa "/precios.html?wl=1" para confirmar el correo.
+  async sendLink(email, language, continuePath) {
     await ready();
     auth.languageCode = language || "es";
+    const back = continuePath || "/?acceso=1";
+    const joiner = back.includes("?") ? "&" : "?";
     await authApi.sendSignInLinkToEmail(auth, email, {
       // El correo viaja en el enlace para no pedirlo otra vez si se abre en otro navegador o dentro de la app de Gmail.
-      url: `${window.location.origin}/?acceso=1&e=${encodeURIComponent(email)}`,
+      url: `${window.location.origin}${back}${joiner}e=${encodeURIComponent(email)}`,
       handleCodeInApp: true
     });
     localStorage.setItem(EMAIL_KEY, email);

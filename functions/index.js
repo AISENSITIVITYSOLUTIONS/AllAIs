@@ -735,31 +735,10 @@ function isValidEmail(value) {
 }
 
 // Doble confirmación (double opt-in): el registro queda pendiente hasta que la
-// persona abre el enlace que mandamos a su correo. Así nadie entra a la lista
-// con un correo falso o ajeno, y solo los confirmados van a la hoja y a campañas.
-const WAITLIST_CONFIRM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-function waitlistConfirmUrl(token) {
-  return `https://allais.nni.ai/api/waitlist/confirmar?t=${token}`;
-}
-
-async function sendWaitlistConfirmation(email, token) {
-  if (!campaign.isConfigured()) throw Object.assign(new Error("smtp-not-configured"), { status: 503 });
-  const nodemailer = require("nodemailer");
-  const port = Number(process.env.SMTP_PORT || 465);
-  const transport = nodemailer.createTransport({ host: process.env.SMTP_HOST, port, secure: port === 465, auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } });
-  const from = process.env.MAIL_FROM || `AllAIs <${process.env.SMTP_USER}>`;
-  const url = waitlistConfirmUrl(token);
-  await transport.sendMail({
-    from,
-    to: email,
-    subject: "Confirma tu correo para reservar tu lugar en AllAIs",
-    text: `Hola:\n\nPara confirmar que este correo es tuyo y reservar tu lugar en AllAIs, abre este enlace:\n${url}\n\nEl enlace vence en 7 días. Si no fuiste tú, ignora este mensaje y no te volveremos a escribir.\n\nAllAIs · NNI`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1b1b2f"><h2 style="color:#5b21b6">Confirma tu correo</h2><p>Para confirmar que este correo es tuyo y reservar tu lugar en <b>AllAIs</b>, pulsa el botón:</p><p style="text-align:center;margin:28px 0"><a href="${url}" style="background:#6d28d9;color:#fff;text-decoration:none;padding:14px 26px;border-radius:10px;font-weight:bold">Confirmar mi correo</a></p><p style="font-size:13px;color:#555">El enlace vence en 7 días. Si no fuiste tú, ignora este mensaje y no te volveremos a escribir.</p><p style="font-size:12px;color:#888">AllAIs · NNI – Neural Network Initiative</p></div>`
-  });
-  transport.close();
-}
-
+// persona abre el enlace que Firebase Authentication manda a su correo (el mismo
+// servicio del acceso por correo de la app, sin depender del SMTP propio). Al
+// volver a precios.html, la página envía el token verificado a /waitlist/confirm.
+// Solo los confirmados van a la hoja y a campañas.
 async function saveWaitlist(request) {
   const email = isValidEmail(request.body?.email);
   if (!email) {
@@ -800,36 +779,29 @@ async function saveWaitlist(request) {
     return { status: 200, body: { ok: true, verified: true } };
   }
 
-  const token = crypto.randomBytes(24).toString("hex");
-  await ref.set({ ...update, verified: false, verifyToken: token, verifyExpiresAt: new Date(Date.now() + WAITLIST_CONFIRM_TTL_MS) }, { merge: true });
-  await sendWaitlistConfirmation(email, token);
+  await ref.set({ ...update, verified: false }, { merge: true });
   return { status: 200, body: { ok: true, verified: false, pending: true } };
 }
 
-// Abre el enlace del correo: marca el registro como verificado y recién ahí lo
-// manda a la hoja. Devuelve true si quedó confirmado.
-async function confirmWaitlist(token) {
-  const clean = String(token || "").replace(/[^a-f0-9]/gi, "");
-  if (clean.length !== 48) return false;
-  const found = await db.collection("waitlist").where("verifyToken", "==", clean).limit(1).get();
-  if (found.empty) return false;
-  const doc = found.docs[0];
-  const data = doc.data() || {};
-  const expires = data.verifyExpiresAt?.toDate ? data.verifyExpiresAt.toDate() : null;
-  if (expires && expires.getTime() < Date.now()) return false;
-  await doc.ref.set({ verified: true, verifiedAt: FieldValue.serverTimestamp(), verifyToken: FieldValue.delete(), verifyExpiresAt: FieldValue.delete() }, { merge: true });
-  await logToSheet("waitlist", { email: data.email || doc.id, rol: data.role || "", rango_precio: data.priceRange || "", idioma: data.browserLanguage || "", utm: data.utm || "", verificado: "sí" });
-  return true;
+// La persona abrió el enlace de Firebase: su token trae email_verified, así que
+// el correo es suyo. Marca el registro como verificado y recién ahí va a la hoja.
+async function confirmWaitlist(user) {
+  const ref = db.collection("waitlist").doc(user.email);
+  const snap = await ref.get();
+  const data = snap.exists ? (snap.data() || {}) : {};
+  const wasVerified = data.verified === true;
+  await ref.set({
+    email: user.email,
+    verified: true,
+    verifiedAt: wasVerified ? (data.verifiedAt || FieldValue.serverTimestamp()) : FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+    ...(snap.exists ? {} : { createdAt: FieldValue.serverTimestamp(), role: "otro", priceRange: "ns_nc", source: "precios" })
+  }, { merge: true });
+  if (!wasVerified) {
+    await logToSheet("waitlist", { email: user.email, rol: data.role || "otro", rango_precio: data.priceRange || "ns_nc", idioma: data.browserLanguage || "", utm: data.utm || "", verificado: "sí" });
+  }
+  return { alreadyVerified: wasVerified };
 }
-
-function waitlistConfirmPage(ok) {
-  const title = ok ? "¡Correo confirmado!" : "Enlace no válido o vencido";
-  const body = ok
-    ? "Gracias. Tu lugar en AllAIs quedó reservado y te avisaremos de novedades y ofertas de preventa."
-    : "Este enlace ya se usó o venció. Vuelve a dejar tu correo en la página de precios y te mandamos uno nuevo.";
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · AllAIs</title><meta name="robots" content="noindex"></head><body style="font-family:Arial,sans-serif;background:#0f0a1f;color:#f4f0ff;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px"><main style="max-width:460px;text-align:center"><h1 style="color:#c4b5fd">${title}</h1><p style="line-height:1.5">${body}</p><p style="margin-top:28px"><a href="/precios.html" style="color:#fff;background:#6d28d9;padding:12px 22px;border-radius:10px;text-decoration:none">Ver planes de AllAIs</a></p></main></body></html>`;
-}
-
 
 exports.api = onRequest(runtimeOptions, async (request, response) => {
   const origin = request.get("origin");
@@ -1051,14 +1023,19 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
       return;
     }
 
-    if (path === "/waitlist/confirmar" && request.method === "GET") {
-      let ok = false;
+    if (path === "/waitlist/confirm" && request.method === "POST") {
+      const user = await verifyEmailUser(request);
+      if (!user) {
+        sendJson(response, 401, { ok: false, error: "No pudimos verificar tu correo. Vuelve a pedir el enlace." });
+        return;
+      }
       try {
-        ok = await confirmWaitlist(request.query?.t);
+        const result = await confirmWaitlist(user);
+        sendJson(response, 200, { ok: true, email: user.email, ...result });
       } catch (error) {
         console.error("AllAIs waitlist confirm error", error?.message);
+        sendJson(response, 500, { ok: false, error: "No pudimos confirmar tu correo. Inténtalo de nuevo." });
       }
-      response.status(ok ? 200 : 400).set("Content-Type", "text/html; charset=utf-8").set("Cache-Control", "no-store").send(waitlistConfirmPage(ok));
       return;
     }
 
@@ -1072,11 +1049,7 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
         const result = await saveWaitlist(request);
         sendJson(response, result.status, result.body);
       } catch (error) {
-        console.error("AllAIs waitlist error", error?.message);
-        if (error?.status === 503) {
-          sendJson(response, 503, { ok: false, error: "No pudimos enviarte el correo de confirmación. Inténtalo más tarde." });
-          return;
-        }
+        console.error("AllAIs waitlist error", error?.code || "", error?.message);
         sendJson(response, 500, { ok: false, error: "No pudimos guardar tu correo. Inténtalo de nuevo." });
       }
       return;

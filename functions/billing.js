@@ -18,6 +18,7 @@ const { resolveTrialSchedule } = require("./trial-schedule");
 const { isConfigured: isPayPalConfigured, getOAuthToken: getPayPalToken, createSubscription: createPayPalSubscriptionRemote, getSubscription: getPayPalSubscriptionRemote, verifyWebhookSignature: verifyPayPalWebhookSignature } = require("./paypal");
 const { handlePayPalWebhook } = require("./paypal-webhook-handler");
 const { planIdFor, buildCustomId, parseCustomId } = require("./paypal-status");
+const { notifyLead } = require("./lead-alert");
 
 if (!getApps().length) initializeApp();
 const db = getFirestore();
@@ -150,7 +151,7 @@ async function verifyUser(request) {
   try {
     const token = await getAuth().verifyIdToken(match[1]);
     if (!token.email || !token.email_verified) return null;
-    return { uid: token.uid, email: token.email.toLowerCase() };
+    return { uid: token.uid, email: token.email.toLowerCase(), name: token.name || null, phone: token.phone_number || null };
   } catch {
     return null;
   }
@@ -260,6 +261,9 @@ async function createMercadoPagoSubscription(request) {
     firstChargeAt: startDate,
     updatedAt: FieldValue.serverTimestamp()
   }, { merge: true });
+
+  // Aviso inmediato a Felipe (WhatsApp y correo) para contactar al interesado.
+  await notifyLead({ ...user, plan, gateway: "mercado_pago", trialType }, { db });
 
   return { initPoint: preapproval.init_point, preapprovalId: String(preapproval.id), trialType };
 }
@@ -521,6 +525,9 @@ async function createPayPalSubscription(request) {
     firstChargeAt: startDate,
     updatedAt: FieldValue.serverTimestamp()
   }, { merge: true });
+
+  // Aviso inmediato a Felipe (WhatsApp y correo) para contactar al interesado.
+  await notifyLead({ ...user, plan, gateway: "paypal", trialType }, { db });
 
   // Devolver approvalUrl para que el frontend redirija al usuario a PayPal.
   return { subscriptionId, approvalUrl, trialType };

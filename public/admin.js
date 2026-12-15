@@ -69,6 +69,105 @@ function renderChart(visitsByDay, queriesByDay) {
   }
   $("#axisStart").textContent = fmtDay(keys[0]);
   $("#axisEnd").textContent = fmtDay(keys[keys.length - 1]);
+  return keys;
+}
+
+const fmtNum = (n) => Number(n || 0).toLocaleString("es-MX");
+
+function deltaPill(change) {
+  if (change === null || change === undefined) return el("span", "nuevo", "delta flat");
+  const rounded = Math.round(change);
+  const cls = rounded > 0 ? "up" : rounded < 0 ? "down" : "flat";
+  const sign = rounded > 0 ? "▲ +" : rounded < 0 ? "▼ " : "";
+  return el("span", `${sign}${rounded} %`, `delta ${cls}`);
+}
+
+function compareRow(name, current, previous, change, prevLabel) {
+  const row = el("div", undefined, "cmp");
+  row.append(el("span", name, "name"), el("span", fmtNum(current), "val"));
+  row.append(el("span", previous === null || previous === undefined ? "sin dato anterior" : `${prevLabel}: ${fmtNum(previous)}`, "prev"), deltaPill(change));
+  return row;
+}
+
+function pctChange(cur, prev) {
+  if (!prev) return cur ? null : 0;
+  return ((cur - prev) / prev) * 100;
+}
+
+// Comparativos al lado de la gráfica: periodo actual frente al anterior de igual
+// duración, más la tendencia de la última semana dentro de la serie diaria.
+function renderCompare(data, keys) {
+  const target = $("#compareRows");
+  target.replaceChildren();
+  const cmp = data.insights?.compare || {};
+  const prevLabel = `${days} días previos`;
+  $("#compareNote").textContent = `últimos ${days} días frente a los ${days} anteriores`;
+  const rows = [
+    ["Visitas", cmp.visits],
+    ["Personas", cmp.uniqueEmails],
+    ["Consultas", cmp.queries],
+    ["Cuentas nuevas", cmp.newAccounts]
+  ];
+  for (const [name, c] of rows) {
+    if (!c) continue;
+    target.append(compareRow(name, c.current, c.previous, c.change, prevLabel));
+  }
+  if (keys.length >= 14) {
+    const sum = (list) => list.reduce((acc, k) => acc + Number(data.visitsByDay[k] || 0), 0);
+    const last = sum(keys.slice(-7));
+    const prev = sum(keys.slice(-14, -7));
+    target.append(compareRow("Visitas última semana", last, prev, pctChange(last, prev), "semana previa"));
+  }
+  const avg = data.totals.visits / days;
+  const avgRow = el("div", undefined, "cmp");
+  avgRow.append(el("span", "Promedio diario", "name"), el("span", avg.toLocaleString("es-MX", { maximumFractionDigits: 1 }), "val"));
+  const prevAvg = cmp.visits?.previous;
+  avgRow.append(el("span", prevAvg === null || prevAvg === undefined ? "visitas por día" : `antes: ${(prevAvg / days).toLocaleString("es-MX", { maximumFractionDigits: 1 })} al día`, "prev"), el("span", ""));
+  target.append(avgRow);
+  if (!target.childElementCount) target.append(el("p", "Sin datos para comparar.", "empty"));
+}
+
+function funnelStep(value, label, note, bad) {
+  const step = el("div", undefined, `step${bad ? " bad" : ""}`);
+  step.append(el("strong", value === null || value === undefined ? "—" : fmtNum(value)), el("span", label));
+  if (note) step.append(el("em", note));
+  return step;
+}
+
+function renderEvaluation(insights) {
+  const card = $("#evalCard");
+  if (!insights?.evaluation) {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+  const { evaluation, funnel } = insights;
+  $("#evalHeadline").textContent = evaluation.headline;
+
+  const f = $("#funnel");
+  f.replaceChildren();
+  const s = funnel.subscriptions || {};
+  const share = (part, whole) => (whole ? `${((part / whole) * 100).toLocaleString("es-MX", { maximumFractionDigits: 1 })} %` : "");
+  f.append(
+    funnelStep(funnel.people, `personas en ${days} días`),
+    funnelStep(funnel.freeAccounts, "cuentas gratuitas (total)"),
+    funnelStep(funnel.courtesyExhausted, `agotaron las ${funnel.courtesyTotal} de cortesía`, share(funnel.courtesyExhausted, funnel.freeAccounts) && `${share(funnel.courtesyExhausted, funnel.freeAccounts)} de las cuentas`, evaluation.bottleneck === "muro"),
+    funnelStep(s.total, "pulsaron pagar", s.pending ? `${fmtNum(s.pending)} pendientes · ${fmtNum(s.cancelled)} canceladas` : ""),
+    funnelStep(s.active, "suscripciones activas", "", !s.active && evaluation.bottleneck === "checkout")
+  );
+
+  const points = $("#evalPoints");
+  points.replaceChildren();
+  for (const p of evaluation.points) {
+    const box = el("div", undefined, `point ${p.tone || ""}`);
+    box.append(el("b", p.title), el("p", p.text));
+    points.append(box);
+  }
+
+  const actions = $("#evalActions");
+  actions.replaceChildren();
+  for (const a of evaluation.actions || []) actions.append(el("li", a));
+  $("#evalActionsWrap").hidden = !(evaluation.actions || []).length;
 }
 
 function renderCodes(codes) {
@@ -129,7 +228,9 @@ async function load() {
     : "inicios de sesión en el periodo (sin contar las tuyas)";
   $("#kPeople").textContent = data.totals.uniqueEmails;
   $("#kQueries").textContent = data.totals.queries;
-  renderChart(data.visitsByDay, data.queriesByDay);
+  const keys = renderChart(data.visitsByDay, data.queriesByDay);
+  renderCompare(data, keys);
+  renderEvaluation(data.insights);
   renderBars($("#countries"), data.countries);
   renderBars($("#methods"), data.methods, (k) => METHOD_NAMES[k] || k);
   renderBars($("#topUsers"), data.topUsers, (k) => (k.startsWith("code:") ? `Código ${k.slice(5)}` : k));

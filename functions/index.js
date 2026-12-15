@@ -12,7 +12,8 @@ const { resolveEntitlement, adminEntitlement } = require("./entitlements");
 const { adminEmails: adminEmailList, isAdminEmail, isExcludedFromReport } = require("./admins");
 const videoModels = require("./video-models");
 const { consumeUsage, readUsage, refundUsage, consumeMedia, readMedia } = require("./quota");
-const { applyFreeTier } = require("./free-tier");
+const { applyFreeTier, COLLECTION: FREE_USAGE_COLLECTION, limitsFromEnv: freeLimitsFromEnv } = require("./free-tier");
+const adminInsights = require("./admin-insights");
 const campaign = require("./campaign");
 const dailyReport = require("./daily-report");
 const { founderStatus } = require("./plans");
@@ -255,6 +256,68 @@ function toIso(value) {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
+// Conteo agregado que no tumba el panel si falta un índice o un campo.
+async function safeCount(query) {
+  try {
+    const snapshot = await query.count().get();
+    return snapshot.data().count;
+  } catch (error) {
+    console.warn("AllAIs admin count failed", error?.message);
+    return null;
+  }
+}
+
+// Comparativos contra el periodo anterior de igual duración y evaluación del embudo.
+async function adminPeriodInsights({ days, since, sinceDay, totals }) {
+  const prevSince = new Date(since.getTime() - days * 24 * 60 * 60 * 1000);
+  const prevSinceDay = dayKey(prevSince);
+  const courtesyTotal = freeLimitsFromEnv().courtesyTotal;
+  const [prevVisitsSnap, prevUsageSnap, subsSnap, newAccounts, prevNewAccounts, freeAccounts, courtesyExhausted] = await Promise.all([
+    db.collection("visits").where("at", ">=", prevSince).where("at", "<", since).select("email").limit(10000).get(),
+    db.collection("usage").where("day", ">=", prevSinceDay).where("day", "<", sinceDay).select("email", "holder", "count").limit(10000).get(),
+    db.collection("subscriptions").limit(2000).get(),
+    safeCount(db.collection("visitors").where("firstSeen", ">=", since)),
+    safeCount(db.collection("visitors").where("firstSeen", ">=", prevSince).where("firstSeen", "<", since)),
+    safeCount(db.collection(FREE_USAGE_COLLECTION)),
+    safeCount(db.collection(FREE_USAGE_COLLECTION).where("count", ">=", courtesyTotal))
+  ]);
+
+  let prevVisits = 0;
+  const prevEmails = new Set();
+  prevVisitsSnap.forEach((doc) => {
+    const email = doc.get("email");
+    if (isExcludedFromReport(email)) return;
+    prevVisits += 1;
+    if (email) prevEmails.add(email);
+  });
+  let prevQueries = 0;
+  prevUsageSnap.forEach((doc) => {
+    const u = doc.data();
+    const holder = u.holder || u.email || "";
+    if (isExcludedFromReport(u.email) || isExcludedFromReport(holder)) return;
+    prevQueries += Number(u.count || 0);
+  });
+
+  const subs = adminInsights.summarizeSubscriptions(subsSnap.docs.map((doc) => doc.data()), isExcludedFromReport);
+  const compare = adminInsights.compareTotals(
+    { visits: totals.visits, uniqueEmails: totals.uniqueEmails, queries: totals.queries, newAccounts },
+    { visits: prevVisits, uniqueEmails: prevEmails.size, queries: prevQueries, newAccounts: prevNewAccounts }
+  );
+  const funnel = { people: totals.uniqueEmails, freeAccounts, courtesyExhausted, courtesyTotal, subscriptions: subs };
+  const evaluation = adminInsights.buildEvaluation({
+    days,
+    people: totals.uniqueEmails,
+    queries: totals.queries,
+    newAccounts,
+    compare,
+    freeAccounts,
+    courtesyExhausted,
+    courtesyTotal,
+    subs
+  });
+  return { previousFrom: prevSince.toISOString(), compare, funnel, evaluation };
+}
+
 async function adminStats(days) {
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   const sinceDay = dayKey(since);
@@ -307,14 +370,20 @@ async function adminStats(days) {
   codes.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 
   const sortDesc = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1]);
+  const totals = {
+    visits: visitCount,
+    excludedVisits,
+    uniqueEmails: emails.size,
+    queries: Object.values(byHolder).reduce((sum, n) => sum + n, 0)
+  };
+  const insights = await adminPeriodInsights({ days, since, sinceDay, totals }).catch((error) => {
+    console.warn("AllAIs admin insights failed", error?.message);
+    return null;
+  });
   return {
     days,
-    totals: {
-      visits: visitCount,
-      excludedVisits,
-      uniqueEmails: emails.size,
-      queries: Object.values(byHolder).reduce((sum, n) => sum + n, 0)
-    },
+    insights,
+    totals,
     visitsByDay: byDay,
     queriesByDay,
     countries: sortDesc(byCountry).slice(0, 15),

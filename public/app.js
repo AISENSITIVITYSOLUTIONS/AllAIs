@@ -186,6 +186,7 @@ const translations = {
     consentHtml: 'Acepto el <a href="/privacidad.html" target="_blank" rel="noopener">aviso de privacidad</a>',
     consentNeeded: "Acepta el aviso de privacidad para continuar.",
     sendingLink: "Enviando enlace…",
+    emailRejected: "No aceptamos correos temporales o inexistentes. Usa tu correo personal o de trabajo.",
     linkSent: (email) => `Te enviamos un enlace a ${email}. Ábrelo en este dispositivo para entrar.`,
     linkError: "No pudimos enviar el enlace. Revisa el correo e inténtalo de nuevo.",
     linkExpired: "El enlace expiró o ya se usó. Escribe tu email para recibir uno nuevo.",
@@ -385,6 +386,7 @@ const translations = {
     consentHtml: 'I accept the <a href="/privacidad.html" target="_blank" rel="noopener">privacy notice</a>',
     consentNeeded: "Accept the privacy notice to continue.",
     sendingLink: "Sending link…",
+    emailRejected: "Temporary or non-existent email addresses are not accepted. Please use your personal or work email.",
     linkSent: (email) => `We sent a link to ${email}. Open it on this device to sign in.`,
     linkError: "We couldn't send the link. Check the email address and try again.",
     linkExpired: "The link expired or was already used. Enter your email to get a new one.",
@@ -584,6 +586,7 @@ const translations = {
     consentHtml: 'J\'accepte l\'<a href="/privacidad.html" target="_blank" rel="noopener">avis de confidentialité</a>',
     consentNeeded: "Acceptez l'avis de confidentialité pour continuer.",
     sendingLink: "Envoi du lien…",
+    emailRejected: "Les adresses e-mail temporaires ou inexistantes ne sont pas acceptées. Utilisez votre adresse personnelle ou professionnelle.",
     linkSent: (email) => `Nous avons envoyé un lien à ${email}. Ouvrez-le sur cet appareil pour entrer.`,
     linkError: "Impossible d'envoyer le lien. Vérifiez l'adresse et réessayez.",
     linkExpired: "Le lien a expiré ou a déjà été utilisé. Saisissez votre email pour en recevoir un nouveau.",
@@ -2591,6 +2594,22 @@ async function login() {
       return;
     }
     elements.loginButton.disabled = true;
+    // Correos temporales o inexistentes no reciben enlace de acceso.
+    try {
+      const check = await fetch("/api/email-check", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: rawValue.toLowerCase() })
+      }).then((r) => (r.ok ? r.json() : { ok: true }));
+      if (!check.ok) {
+        trackEvent("email_rejected", { reason: check.reason || "" });
+        showAccessError(copy.emailRejected || check.error);
+        elements.loginButton.disabled = false;
+        return;
+      }
+    } catch {
+      // Si la revisión falla, el servidor vuelve a filtrar al entrar.
+    }
     setSessionState(true, copy.sendingLink);
     try {
       localStorage.setItem(CONSENT_KEY, "1");

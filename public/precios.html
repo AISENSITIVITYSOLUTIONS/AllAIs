@@ -655,22 +655,59 @@
                 language: (navigator.language || "").slice(0, 2)
               });
             }
-            form.reset();
             if (data.pending) {
-              // Doble confirmación: el lugar queda reservado al abrir el enlace del correo.
+              // Doble confirmación: Firebase manda el enlace al correo; el lugar
+              // queda reservado cuando la persona lo abre y vuelve a esta página.
+              if (!window.AllAIsAuth) throw new Error("No pudimos enviarte el enlace de confirmación. Inténtalo de nuevo.");
+              await window.AllAIsAuth.sendLink(email, "es", "/precios.html?wl=1");
+              form.reset();
               setMsg("Te enviamos un enlace a " + email + ". Ábrelo para confirmar tu correo y reservar tu lugar (revisa también spam).", "ok");
               submitEl.textContent = "Revisa tu correo ✉";
             } else {
+              form.reset();
               setMsg("¡Listo! Tu correo ya estaba confirmado. Te avisaremos a " + email + ".", "ok");
               submitEl.textContent = "Reservado ✓";
             }
           } catch (err) {
-            setMsg(err.message || "No pudimos guardar tu correo. Inténtalo de nuevo.", "error");
+            console.warn("AllAIs waitlist", err);
+            var text = err && err.code ? "No pudimos enviarte el enlace de confirmación. Inténtalo de nuevo." : (err.message || "No pudimos guardar tu correo. Inténtalo de nuevo.");
+            setMsg(text, "error");
             submitEl.disabled = false;
             submitEl.textContent = original;
           }
         });
+
+        // Regreso desde el enlace del correo (?wl=1): confirma el registro.
+        var params = new URLSearchParams(window.location.search);
+        if (params.get("wl") === "1") {
+          var section = document.getElementById("waitlist");
+          if (section) section.scrollIntoView({ block: "center" });
+          setMsg("Confirmando tu correo…", null);
+          (async function () {
+            try {
+              for (var i = 0; i < 50 && !window.AllAIsAuth; i += 1) await new Promise(function (r) { setTimeout(r, 100); });
+              if (!window.AllAIsAuth) throw new Error("auth");
+              var user = await window.AllAIsAuth.completeLinkIfPresent(function () {
+                return window.prompt("Para confirmar, escribe el correo con el que te registraste:") || "";
+              });
+              if (!user) user = await window.AllAIsAuth.currentUser();
+              if (!user) throw new Error("link");
+              var token = await window.AllAIsAuth.idToken();
+              var resp = await fetch("/api/waitlist/confirm", { method: "POST", headers: { authorization: "Bearer " + token } });
+              var data = await resp.json().catch(function () { return {}; });
+              if (!resp.ok || !data.ok) throw new Error(data.error || "confirm");
+              setMsg("¡Correo confirmado! Tu lugar en AllAIs quedó reservado (" + data.email + ").", "ok");
+              submitEl.textContent = "Reservado ✓";
+              submitEl.disabled = true;
+              if (typeof window.gtag === "function") window.gtag("event", "waitlist_confirmed");
+            } catch (err) {
+              console.warn("AllAIs waitlist confirm", err);
+              setMsg("Este enlace ya se usó o venció. Deja tu correo otra vez y te mandamos uno nuevo.", "error");
+            }
+          })();
+        }
       })();
     </script>
+    <script type="module" src="/auth.js?v=52"></script>
   </body>
 </html>

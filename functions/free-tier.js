@@ -1,12 +1,14 @@
-// Uso gratuito: cortesía inicial y, después, "Cuota agotada".
+// Uso gratuito: cortesía inicial, tope diario reducido y "Cuota agotada".
 //
 // Una cuenta sin suscripción tiene FREE_COURTESY_TOTAL consultas de cortesía en
-// total (con el tope diario habitual). Cuando las agota queda en "Cuota agotada":
-// ya no tiene consultas gratis y solo ve la oferta de planes. Así quien solo
-// vuelve a usarlo sin pagar se separa de los clientes reales.
+// total (con el tope diario habitual). Cuando las agota pasa a ser "frecuente":
+// conserva FREE_DAILY_AFTER_COURTESY consultas al día. Pero si vuelve a usarlas
+// FREE_REPEAT_DAYS_LIMIT días distintos sin pagar, queda en "Cuota agotada": ya
+// no tiene consultas gratis y solo ve la oferta de planes. Así quien solo vuelve
+// a usarlo sin pagar se separa de los clientes reales.
 //
-// FREE_DAILY_AFTER_COURTESY > 0 recupera el esquema anterior (las cuentas que
-// agotaron la cortesía conservan ese número de consultas al día).
+// FREE_DAILY_AFTER_COURTESY = 0 corta en cuanto se agota la cortesía.
+// FREE_REPEAT_DAYS_LIMIT = 0 desactiva el corte por días (2 al día para siempre).
 //
 // Además, un administrador puede marcar o desmarcar a mano una cuenta con
 // "Cuota agotada" (campo quotaExhausted del documento; ver setQuotaExhausted).
@@ -15,17 +17,23 @@
 // con lo ya consumido (documentos diarios de "usage"), para que las cuentas que
 // ya eran frecuentes antes de este cambio no reciban una cortesía nueva.
 
+const { dayKey } = require("./plans");
+
 const COLLECTION = "freeUsage";
 const DEFAULT_COURTESY = 12;
-const DEFAULT_DAILY_AFTER = 0;
+const DEFAULT_DAILY_AFTER = 2;
+const DEFAULT_REPEAT_DAYS = 3;
+
+function intFromEnv(raw, fallback) {
+  const n = Math.floor(Number(raw === undefined || raw === "" ? fallback : raw));
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
 
 function limitsFromEnv(env = process.env) {
-  const total = Math.floor(Number(env.FREE_COURTESY_TOTAL ?? DEFAULT_COURTESY));
-  const rawAfter = env.FREE_DAILY_AFTER_COURTESY;
-  const after = Math.floor(Number(rawAfter === undefined || rawAfter === "" ? DEFAULT_DAILY_AFTER : rawAfter));
   return {
-    courtesyTotal: Number.isFinite(total) && total >= 0 ? total : DEFAULT_COURTESY,
-    dailyAfter: Number.isFinite(after) && after >= 0 ? after : DEFAULT_DAILY_AFTER
+    courtesyTotal: intFromEnv(env.FREE_COURTESY_TOTAL, DEFAULT_COURTESY),
+    dailyAfter: intFromEnv(env.FREE_DAILY_AFTER_COURTESY, DEFAULT_DAILY_AFTER),
+    repeatDays: intFromEnv(env.FREE_REPEAT_DAYS_LIMIT, DEFAULT_REPEAT_DAYS)
   };
 }
 
@@ -49,7 +57,9 @@ async function readLifetime({ db, email, now = new Date(), seed = seedFromHistor
       ref,
       count: Number(snapshot.get("count") || 0),
       marked: snapshot.get("quotaExhausted"),
-      reason: snapshot.get("quotaExhaustedReason") || null
+      reason: snapshot.get("quotaExhaustedReason") || null,
+      repeatDays: Number(snapshot.get("repeatDays") || 0),
+      lastRepeatDay: snapshot.get("lastRepeatDay") || null
     };
   }
   let count = 0;
@@ -60,7 +70,7 @@ async function readLifetime({ db, email, now = new Date(), seed = seedFromHistor
     console.warn("AllAIs free-tier seed failed", error?.message);
   }
   await ref.set({ email, count, seededAt: now.toISOString(), updatedAt: now.toISOString() }, { merge: true });
-  return { ref, count, marked: undefined, reason: null };
+  return { ref, count, marked: undefined, reason: null, repeatDays: 0, lastRepeatDay: null };
 }
 
 /**
@@ -73,9 +83,14 @@ async function readLifetime({ db, email, now = new Date(), seed = seedFromHistor
  */
 async function applyFreeTier({ db, entitlement, email, limits = limitsFromEnv(), now = new Date(), seed }) {
   if (!entitlement || entitlement.source !== "free" || !email) return entitlement;
-  const { ref, count, marked, reason } = await readLifetime({ db, email, now, seed });
+  const { ref, count, marked, reason, repeatDays, lastRepeatDay } = await readLifetime({ db, email, now, seed });
   const exhausted = count >= limits.courtesyTotal;
-  const autoBlocked = exhausted && limits.dailyAfter === 0;
+  // Ya usó sus consultas diarias el número de días permitido; el último día que
+  // usó termina normal y el corte aplica desde el día siguiente.
+  const repeatLimit = Number(limits.repeatDays || 0);
+  const repeated = repeatLimit > 0 && repeatDays >= repeatLimit && lastRepeatDay !== dayKey(now);
+  const autoReason = limits.dailyAfter === 0 ? "cortesia" : "repite";
+  const autoBlocked = exhausted && (limits.dailyAfter === 0 || repeated);
   // marked === false: un administrador la desmarcó a mano; eso gana a la regla automática.
   const blocked = marked === true || (autoBlocked && marked !== false);
 
@@ -85,7 +100,7 @@ async function applyFreeTier({ db, entitlement, email, limits = limitsFromEnv(),
       await ref.set({
         quotaExhausted: true,
         quotaExhaustedAt: now.toISOString(),
-        quotaExhaustedReason: "cortesia"
+        quotaExhaustedReason: autoReason
       }, { merge: true });
     } catch (error) {
       console.warn("AllAIs free-tier mark failed", error?.message);
@@ -106,8 +121,10 @@ async function applyFreeTier({ db, entitlement, email, limits = limitsFromEnv(),
       remaining: blocked ? 0 : Math.max(0, limits.courtesyTotal - count),
       exhausted,
       blocked,
-      reason: blocked ? (marked === true ? (reason || "cortesia") : "cortesia") : null,
-      dailyAfter: limits.dailyAfter
+      reason: blocked ? (marked === true ? (reason || autoReason) : autoReason) : null,
+      dailyAfter: limits.dailyAfter,
+      repeatDays,
+      repeatLimit
     }
   };
 }

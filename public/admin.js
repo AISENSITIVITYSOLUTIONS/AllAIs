@@ -355,9 +355,9 @@ $("#mailForm").addEventListener("click", async (event) => {
 enter();
 
 // ---------- Cuota agotada ----------
-// Cuentas gratuitas que ya usaron sus consultas sin pagar. Se marcan solas al
-// gastar la cortesía; desde aquí se marcan o se quitan a mano.
-const QX_REASONS = { cortesia: "Usó sus 12 gratis", manual: "Marcada a mano" };
+// Cuentas gratuitas que vuelven a usar lo gratis sin pagar. Se marcan solas al
+// volver 3 días distintos después de la cortesía; desde aquí se marcan o se quitan a mano.
+const QX_REASONS = { repite: "Volvió 3+ días sin pagar", cortesia: "Usó sus 12 gratis", manual: "Marcada a mano" };
 let lastQx = [];
 
 function renderQuotaExhausted(data) {

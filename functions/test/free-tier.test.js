@@ -18,18 +18,18 @@ async function derecho(db, { seed = sinHistorial, now = new Date("2026-12-02T18:
   return applyFreeTier({ db, entitlement: freeEntitlement(10, "no_subscription"), email: CORREO, limits: LIMITES, now, seed });
 }
 
-test("valores por defecto: 12 consultas de cortesía y después Cuota agotada", () => {
-  assert.deepEqual(limitsFromEnv({}), { courtesyTotal: 12, dailyAfter: 0 });
-  assert.deepEqual(limitsFromEnv({ FREE_COURTESY_TOTAL: "20", FREE_DAILY_AFTER_COURTESY: "3" }), { courtesyTotal: 20, dailyAfter: 3 });
-  assert.deepEqual(limitsFromEnv({ FREE_COURTESY_TOTAL: "x", FREE_DAILY_AFTER_COURTESY: "-1" }), { courtesyTotal: 12, dailyAfter: 0 });
-  assert.deepEqual(limitsFromEnv({ FREE_DAILY_AFTER_COURTESY: "0" }), { courtesyTotal: 12, dailyAfter: 0 });
+test("valores por defecto: 12 de cortesía, luego 2 al día y Cuota agotada al 3.er día", () => {
+  assert.deepEqual(limitsFromEnv({}), { courtesyTotal: 12, dailyAfter: 2, repeatDays: 3 });
+  assert.deepEqual(limitsFromEnv({ FREE_COURTESY_TOTAL: "20", FREE_DAILY_AFTER_COURTESY: "3", FREE_REPEAT_DAYS_LIMIT: "5" }), { courtesyTotal: 20, dailyAfter: 3, repeatDays: 5 });
+  assert.deepEqual(limitsFromEnv({ FREE_COURTESY_TOTAL: "x", FREE_DAILY_AFTER_COURTESY: "-1", FREE_REPEAT_DAYS_LIMIT: "y" }), { courtesyTotal: 12, dailyAfter: 2, repeatDays: 3 });
+  assert.deepEqual(limitsFromEnv({ FREE_DAILY_AFTER_COURTESY: "0", FREE_REPEAT_DAYS_LIMIT: "0" }), { courtesyTotal: 12, dailyAfter: 0, repeatDays: 0 });
 });
 
 test("una cuenta nueva conserva el tope diario habitual durante la cortesía", async () => {
   const db = new FakeFirestore();
   const d = await derecho(db);
   assert.equal(d.daily, 10);
-  assert.deepEqual(d.courtesy, { total: 12, used: 0, remaining: 12, exhausted: false, blocked: false, reason: null, dailyAfter: 2 });
+  assert.deepEqual(d.courtesy, { total: 12, used: 0, remaining: 12, exhausted: false, blocked: false, reason: null, dailyAfter: 2, repeatDays: 0, repeatLimit: 0 });
 });
 
 test("agotada la cortesía, la cuenta frecuente queda en 2 consultas al día", async () => {
@@ -171,4 +171,42 @@ test("un administrador puede marcar a mano y desmarcar Cuota agotada", async () 
   assert.equal(d.blocked, false, "desmarcada a mano gana a la regla automática");
   assert.equal(d.courtesy.exhausted, true);
   assert.equal(d.daily, 10);
+});
+
+// ---------- "Cuota agotada" por volver 3 días sin pagar (criterio elegido por Felipe) ----------
+
+const REPITE = { courtesyTotal: 12, dailyAfter: 2, repeatDays: 3 };
+async function derechoRepite(db, now) {
+  return applyFreeTier({ db, entitlement: freeEntitlement(10, "no_subscription"), email: CORREO, limits: REPITE, now, seed: async () => 12 });
+}
+
+test("quien vuelve 3 días a usar sus 2 diarias sin pagar queda en Cuota agotada", async () => {
+  const db = new FakeFirestore();
+  const dias = ["2026-12-02", "2026-12-03", "2026-12-04"].map((d) => new Date(`${d}T18:00:00Z`));
+  for (const [i, dia] of dias.entries()) {
+    const d = await derechoRepite(db, dia);
+    assert.equal(d.blocked, false, `día ${i + 1} todavía tiene sus 2`);
+    assert.equal(d.daily, 2);
+    assert.equal((await consumeUsage({ db, holder: CORREO, uid: UID, entitlement: d, now: dia })).ok, true);
+    // Varias consultas el mismo día cuentan como un solo día.
+    assert.equal((await consumeUsage({ db, holder: CORREO, uid: UID, entitlement: d, now: dia })).ok, true);
+    assert.equal(db.docs.get(`freeUsage/${CORREO}`).data.repeatDays, i + 1);
+  }
+  // El tercer día termina normal; al cuarto ya no hay consultas.
+  const dia4 = new Date("2026-12-05T18:00:00Z");
+  const d = await derechoRepite(db, dia4);
+  assert.equal(d.blocked, true);
+  assert.equal(d.courtesy.reason, "repite");
+  assert.equal(db.docs.get(`freeUsage/${CORREO}`).data.quotaExhaustedReason, "repite");
+  const r = await consumeUsage({ db, holder: CORREO, uid: UID, entitlement: d, now: dia4 });
+  assert.equal(r.ok, false);
+  assert.equal(r.blockedBy, "courtesy");
+});
+
+test("los días de cortesía no cuentan como días repetidos", async () => {
+  const db = new FakeFirestore();
+  const dia = new Date("2026-12-02T18:00:00Z");
+  const d = await applyFreeTier({ db, entitlement: freeEntitlement(10, "no_subscription"), email: CORREO, limits: REPITE, now: dia, seed: sinHistorial });
+  assert.equal((await consumeUsage({ db, holder: CORREO, uid: UID, entitlement: d, now: dia, units: 4 })).ok, true);
+  assert.equal(db.docs.get(`freeUsage/${CORREO}`).data.repeatDays, undefined);
 });

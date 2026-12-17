@@ -159,7 +159,17 @@ async function consumeUsage({ db, holder, uid, entitlement, now = new Date(), un
       refs.push(dailyRef);
     }
     if (lifetimeRef) {
-      transaction.set(lifetimeRef, { count: lifetimeUsed + n, updatedAt: stamp }, { merge: true });
+      const lifetimeData = { count: lifetimeUsed + n, updatedAt: stamp };
+      // Cuenta frecuente (ya sin cortesía): lleva cuántos días distintos vuelve a
+      // usar sus consultas diarias sin pagar (free-tier.js → "Cuota agotada").
+      if (entitlement.courtesy?.exhausted) {
+        const lastDay = lifetimeSnap && lifetimeSnap.exists ? lifetimeSnap.get("lastRepeatDay") : null;
+        if (lastDay !== day) {
+          lifetimeData.repeatDays = Number((lifetimeSnap && lifetimeSnap.exists && lifetimeSnap.get("repeatDays")) || 0) + 1;
+          lifetimeData.lastRepeatDay = day;
+        }
+      }
+      transaction.set(lifetimeRef, lifetimeData, { merge: true });
       refs.push(lifetimeRef);
     }
 

@@ -1020,7 +1020,7 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
             email: doc.get("email") || doc.id,
             count: Number(doc.get("count") || 0),
             at: doc.get("quotaExhaustedAt") || null,
-            reason: doc.get("quotaExhaustedReason") || "cortesia",
+            reason: doc.get("quotaExhaustedReason") || "repite",
             lastUse: doc.get("updatedAt") || null
           }))
           .filter((a) => !isExcludedFromReport(a.email))

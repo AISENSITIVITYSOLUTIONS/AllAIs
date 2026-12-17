@@ -197,6 +197,8 @@ const translations = {
     quotaExhausted: (limit, time) => `Alcanzaste tu límite de ${limit} consultas de hoy. Se renovará ${time}.`,
     quotaExhaustedMonthly: (limit, time) => `Alcanzaste tu límite de ${limit} consultas de este periodo. Se renovará ${time}.`,
     quotaUpgradeSubscribe: "Suscríbete y obtén más consultas al mes.",
+    quotaFreeNote: "Cuota agotada · elige un plan para seguir",
+    quotaExhaustedFree: () => "Cuota agotada: ya usaste tus consultas gratis. Elige un plan para seguir usando AllAIs.",
     quotaUpgradeNext: (planName) => `Actualiza al Plan ${planName} para obtener más consultas al mes.`,
     quotaUpgradeBtn: "Ver planes",
     resetTomorrow: (time) => `mañana a las ${time}`,
@@ -397,6 +399,8 @@ const translations = {
     quotaExhausted: (limit, time) => `You reached your limit of ${limit} queries for today. It renews ${time}.`,
     quotaExhaustedMonthly: (limit, time) => `You reached your limit of ${limit} queries for this period. It renews ${time}.`,
     quotaUpgradeSubscribe: "Subscribe to get more queries per month.",
+    quotaFreeNote: "Quota used up · choose a plan to continue",
+    quotaExhaustedFree: () => "Quota used up: you have used your free queries. Choose a plan to keep using AllAIs.",
     quotaUpgradeNext: (planName) => `Upgrade to the ${planName} Plan to get more queries per month.`,
     quotaUpgradeBtn: "View plans",
     resetTomorrow: (time) => `tomorrow at ${time}`,
@@ -597,6 +601,8 @@ const translations = {
     quotaExhausted: (limit, time) => `Vous avez atteint votre limite de ${limit} requêtes pour aujourd'hui. Elle sera renouvelée ${time}.`,
     quotaExhaustedMonthly: (limit, time) => `Vous avez atteint votre limite de ${limit} requêtes pour cette période. Elle sera renouvelée ${time}.`,
     quotaUpgradeSubscribe: "Abonnez-vous pour plus de requêtes par mois.",
+    quotaFreeNote: "Quota épuisé · choisissez un forfait pour continuer",
+    quotaExhaustedFree: () => "Quota épuisé : vous avez utilisé vos requêtes gratuites. Choisissez un forfait pour continuer à utiliser AllAIs.",
     quotaUpgradeNext: (planName) => `Passez au Plan ${planName} pour plus de requêtes par mois.`,
     quotaUpgradeBtn: "Voir les plans",
     resetTomorrow: (time) => `demain à ${time}`,
@@ -1242,6 +1248,14 @@ function nextPlanSuggestion(planId, isMonthly) {
   return null; // profesional_3 ya es el máximo
 }
 
+// Texto del aviso de límite. "courtesy" es la cuenta gratuita en "Cuota agotada":
+// ya usó sus consultas gratis y no se renuevan.
+function quotaLimitText(copy, quota, code) {
+  if (code === "QUOTA_EXHAUSTED" || quota?.scope === "courtesy") return copy.quotaExhaustedFree();
+  const text = (code === "MONTHLY_LIMIT" || quota?.scope === "monthly") ? copy.quotaExhaustedMonthly : copy.quotaExhausted;
+  return text(quota?.limit || 10, formatResetTime(quota?.resetAt));
+}
+
 // Agrega al mensaje de cuota agotada un texto y un botón que abre el diálogo de planes.
 // Se usa tanto en el pre-chequeo del navegador como en la respuesta 429 del backend.
 function appendUpgradeOffer(responseContent, planId, isMonthly) {
@@ -1277,7 +1291,7 @@ function appendUpgradeOffer(responseContent, planId, isMonthly) {
 }
 
 // Muro de pago obligatorio: una cuenta sin plan que agotó su cupo gratis (12 de
-// cortesía y después 2 al día) ve la pantalla de planes sin poder cerrarla.
+// cortesía; después "Cuota agotada") ve la pantalla de planes sin poder cerrarla.
 // Solo puede suscribirse (PayPal o Mercado Pago) o salir de su cuenta. El cupo
 // lo sigue aplicando el backend; esto solo evita que se cierre la pantalla.
 function paywallShouldLock() {
@@ -1320,7 +1334,7 @@ function renderQuota() {
   }
   note.hidden = false;
   note.classList.add("exhausted");
-  note.textContent = copy.quotaEmptyNote(formatResetTime(quota.resetAt));
+  note.textContent = quota.scope === "courtesy" ? copy.quotaFreeNote : copy.quotaEmptyNote(formatResetTime(quota.resetAt));
 }
 
 function clientContext() {
@@ -2682,8 +2696,7 @@ async function generateImageFlow(prompt) {
     if (response.status === 429) {
       const monthly = data.code === "MONTHLY_LIMIT";
       state.plan = typeof data.plan !== "undefined" ? data.plan : state.plan;
-      const text = monthly ? copy.quotaExhaustedMonthly : copy.quotaExhausted;
-      const rendered = addMessage("assistant", text(data.quota?.limit || 10, formatResetTime(data.quota?.resetAt)), "AllAIs", [], false);
+      const rendered = addMessage("assistant", quotaLimitText(copy, data.quota, data.code), "AllAIs", [], false);
       appendUpgradeOffer(rendered?.responseContent, data.plan, monthly);
       state.history.pop();
       return;
@@ -2875,8 +2888,7 @@ async function sendPrompt(event) {
   if (state.authMode === "email" && state.quota && state.quota.remaining <= 0) {
     // El cupo agotado puede ser el del periodo o el del día: el backend indica cuál manda.
     const isMonthly = state.quota.scope === "monthly";
-    const text = isMonthly ? copy.quotaExhaustedMonthly : copy.quotaExhausted;
-    const rendered = addMessage("assistant", text(state.quota.limit, formatResetTime(state.quota.resetAt)), "AllAIs", [], false);
+    const rendered = addMessage("assistant", quotaLimitText(copy, state.quota), "AllAIs", [], false);
     appendUpgradeOffer(rendered?.responseContent, state.plan, isMonthly);
     return;
   }
@@ -2986,14 +2998,13 @@ async function sendPrompt(event) {
       state.quota = data.quota;
       renderQuota();
     }
-    if (response.status === 429 && (data.code === "DAILY_LIMIT" || data.code === "MONTHLY_LIMIT")) {
+    if (response.status === 429 && (data.code === "DAILY_LIMIT" || data.code === "MONTHLY_LIMIT" || data.code === "QUOTA_EXHAUSTED")) {
       if (pendingPdfWindow && !pendingPdfWindow.closed) pendingPdfWindow.close();
       const monthly = data.code === "MONTHLY_LIMIT";
-      trackEvent(monthly ? "monthly_limit_reached" : "daily_limit_reached", { plan: data.plan || "free" });
+      trackEvent(data.code === "QUOTA_EXHAUSTED" ? "free_quota_exhausted" : monthly ? "monthly_limit_reached" : "daily_limit_reached", { plan: data.plan || "free" });
       // Mantener state.plan sincronizado con la respuesta autoritativa del backend.
       state.plan = typeof data.plan !== "undefined" ? data.plan : state.plan;
-      const text = monthly ? copy.quotaExhaustedMonthly : copy.quotaExhausted;
-      const rendered = addMessage("assistant", text(data.quota?.limit || 10, formatResetTime(data.quota?.resetAt)), "AllAIs", [], false);
+      const rendered = addMessage("assistant", quotaLimitText(copy, data.quota, data.code), "AllAIs", [], false);
       appendUpgradeOffer(rendered?.responseContent, data.plan, monthly);
       state.history.pop();
       return;

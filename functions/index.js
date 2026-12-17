@@ -12,7 +12,7 @@ const { resolveEntitlement, adminEntitlement } = require("./entitlements");
 const { adminEmails: adminEmailList, isAdminEmail, isExcludedFromReport } = require("./admins");
 const videoModels = require("./video-models");
 const { consumeUsage, readUsage, refundUsage, consumeMedia, readMedia } = require("./quota");
-const { applyFreeTier, COLLECTION: FREE_USAGE_COLLECTION, limitsFromEnv: freeLimitsFromEnv } = require("./free-tier");
+const { applyFreeTier, setQuotaExhausted, COLLECTION: FREE_USAGE_COLLECTION, limitsFromEnv: freeLimitsFromEnv } = require("./free-tier");
 const adminInsights = require("./admin-insights");
 const campaign = require("./campaign");
 const dailyReport = require("./daily-report");
@@ -699,6 +699,14 @@ async function verifyPreapproval(preapprovalId) {
   return fetchPreapproval(preapprovalId);
 }
 
+// Mensaje y código de la respuesta 429 según el límite que se topó.
+// "courtesy" = cuenta en "Cuota agotada" (free-tier.js): ya no tiene consultas gratis.
+function limitError(blockedBy) {
+  if (blockedBy === "monthly") return { error: "Monthly query limit reached.", code: "MONTHLY_LIMIT" };
+  if (blockedBy === "courtesy") return { error: "Free quota exhausted.", code: "QUOTA_EXHAUSTED" };
+  return { error: "Daily query limit reached.", code: "DAILY_LIMIT" };
+}
+
 // Derecho de uso de una cuenta: plan resuelto en el servidor a partir del uid.
 async function entitlementFor(user) {
   if (isAdminEmail(user?.email)) return adminEntitlement();
@@ -986,6 +994,57 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
         } catch (error) {
           sendJson(response, error.status || 500, { error: error.status ? error.message : "No se pudo ejecutar la campaña." });
         }
+        return;
+      }
+      if (path === "/admin/quota-exhausted" && request.method === "GET") {
+        // Cuentas en "Cuota agotada": usaron lo gratis y no han pagado.
+        // Primero marca a las que ya gastaron la cortesía antes de este cambio y no
+        // han vuelto a entrar (la marca automática ocurre al usar la app).
+        const freeLimits = freeLimitsFromEnv();
+        if (freeLimits.dailyAfter === 0) {
+          const spent = await db.collection(FREE_USAGE_COLLECTION).where("count", ">=", freeLimits.courtesyTotal).limit(3000).get();
+          const stamp = new Date().toISOString();
+          let batch = db.batch();
+          let pending = 0;
+          for (const doc of spent.docs) {
+            if (doc.get("quotaExhausted") !== undefined) continue;
+            batch.set(doc.ref, { quotaExhausted: true, quotaExhaustedAt: stamp, quotaExhaustedReason: "cortesia" }, { merge: true });
+            pending += 1;
+            if (pending === 400) { await batch.commit(); batch = db.batch(); pending = 0; }
+          }
+          if (pending) await batch.commit();
+        }
+        const snap = await db.collection(FREE_USAGE_COLLECTION).where("quotaExhausted", "==", true).limit(3000).get();
+        const accounts = snap.docs
+          .map((doc) => ({
+            email: doc.get("email") || doc.id,
+            count: Number(doc.get("count") || 0),
+            at: doc.get("quotaExhaustedAt") || null,
+            reason: doc.get("quotaExhaustedReason") || "cortesia",
+            lastUse: doc.get("updatedAt") || null
+          }))
+          .filter((a) => !isExcludedFromReport(a.email))
+          .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+        sendJson(response, 200, { total: accounts.length, accounts });
+        return;
+      }
+      if (path === "/admin/quota-exhausted" && request.method === "POST") {
+        // Marca o desmarca a mano "Cuota agotada" en uno o varios correos.
+        const body = request.body || {};
+        const emails = [].concat(body.emails || body.email || [])
+          .map((e) => String(e || "").trim().toLowerCase())
+          .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
+          .slice(0, 200);
+        if (!emails.length) {
+          sendJson(response, 400, { error: "Escribe al menos un correo válido." });
+          return;
+        }
+        const exhausted = body.exhausted !== false;
+        for (const email of emails) {
+          await setQuotaExhausted({ db, email, exhausted, by: adminUser.email });
+        }
+        console.log("AllAIs quota-exhausted", { by: adminUser.email, exhausted, count: emails.length });
+        sendJson(response, 200, { ok: true, exhausted, emails });
         return;
       }
       if (path === "/admin/codes" && request.method === "POST") {
@@ -1416,10 +1475,9 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
           entitlement
         });
         if (!consumed.ok) {
-          const monthly = consumed.blockedBy === "monthly";
           sendJson(response, 429, {
-            error: monthly ? "Monthly query limit reached." : "Daily query limit reached.",
-            code: monthly ? "MONTHLY_LIMIT" : "DAILY_LIMIT",
+            error: limitError(consumed.blockedBy).error,
+            code: limitError(consumed.blockedBy).code,
             plan: entitlement.planId,
             quota: consumed.quota
           });
@@ -1552,10 +1610,9 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
         units: providerIds.length
       });
       if (!consumed.ok) {
-        const monthly = consumed.blockedBy === "monthly";
         sendJson(response, 429, {
-          error: monthly ? "Monthly query limit reached." : "Daily query limit reached.",
-          code: monthly ? "MONTHLY_LIMIT" : "DAILY_LIMIT",
+          error: limitError(consumed.blockedBy).error,
+          code: limitError(consumed.blockedBy).code,
           needed: providerIds.length,
           plan: entitlement.planId,
           quota: consumed.quota
@@ -1644,10 +1701,9 @@ exports.api = onRequest(runtimeOptions, async (request, response) => {
       const entitlement = await entitlementFor(emailUser);
       const consumed = await consumeUsage({ db, holder: emailUser.email, uid: emailUser.uid, entitlement });
       if (!consumed.ok) {
-        const monthly = consumed.blockedBy === "monthly";
         sendJson(response, 429, {
-          error: monthly ? "Monthly query limit reached." : "Daily query limit reached.",
-          code: monthly ? "MONTHLY_LIMIT" : "DAILY_LIMIT",
+          error: limitError(consumed.blockedBy).error,
+          code: limitError(consumed.blockedBy).code,
           quota: consumed.quota
         });
         return;

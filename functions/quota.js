@@ -39,8 +39,27 @@ function usageRefs({ db, holder, uid, entitlement, now = new Date() }) {
   };
 }
 
+// Cortesía gratuita total que aplica a la vista de cuota ("Cuota agotada").
+function courtesyPart(entitlement, lifetimeUsed) {
+  if (entitlement.blocked) {
+    const limit = Number(entitlement.courtesy?.total) || 0;
+    return { limit, used: limit };
+  }
+  if (Number.isFinite(entitlement.courtesyLimit) && entitlement.courtesyLimit >= 0) {
+    return { limit: entitlement.courtesyLimit, used: lifetimeUsed };
+  }
+  return null;
+}
+
+// Vista de una cuenta en "Cuota agotada": sin consultas y sin renovación.
+function blockedView(entitlement) {
+  const limit = Number(entitlement.courtesy?.total) || 0;
+  return { limit, remaining: 0, resetAt: null, scope: "courtesy", courtesy: { scope: "courtesy", limit, used: limit, remaining: 0, resetAt: null } };
+}
+
 // Lectura sin consumir, para mostrar el estado de la cuota.
 async function readUsage({ db, holder, uid, entitlement, now = new Date() }) {
+  if (entitlement.blocked) return blockedView(entitlement);
   const { monthlyRef, dailyRef } = usageRefs({ db, holder, uid, entitlement, now });
   const [monthlySnap, dailySnap] = await Promise.all([
     monthlyRef ? monthlyRef.get() : null,
@@ -52,7 +71,8 @@ async function readUsage({ db, holder, uid, entitlement, now = new Date() }) {
     monthlyUsed: countOf(monthlySnap),
     dailyUsed: countOf(dailySnap),
     cycle: entitlement.cycle,
-    now
+    now,
+    courtesy: courtesyPart(entitlement, Number(entitlement.courtesy?.used || 0))
   });
 }
 
@@ -68,6 +88,11 @@ async function consumeUsage({ db, holder, uid, entitlement, now = new Date(), un
   const { day, monthlyRef, dailyRef, lifetimeRef } = usageRefs({ db, holder, uid, entitlement, now });
   const n = Math.max(1, Math.floor(units));
 
+  // "Cuota agotada": se rechaza sin consumir nada.
+  if (entitlement.blocked) {
+    return { ok: false, blockedBy: "courtesy", refs: [], units: n, quota: blockedView(entitlement) };
+  }
+
   // Sin límites aplicables (por ejemplo el código maestro) no se registra nada.
   if (!monthlyRef && !dailyRef) return { ok: true, quota: null, blockedBy: null, refs: [], units: n };
 
@@ -79,12 +104,15 @@ async function consumeUsage({ db, holder, uid, entitlement, now = new Date(), un
 
     const monthlyUsed = countOf(monthlySnap);
     const dailyUsed = countOf(dailySnap);
+    const lifetimeUsed = countOf(lifetimeSnap);
+    const courtesyLimit = lifetimeRef && Number.isFinite(entitlement.courtesyLimit) ? entitlement.courtesyLimit : null;
 
     // ¿Caben `n` consultas más? Para n=1 equivale a exceeded() (used >= limit).
     const wouldExceed = (used, limit) =>
       Number.isFinite(limit) && limit > 0 && (used + n) > limit;
     let blockedBy = null;
     if (wouldExceed(monthlyUsed, entitlement.monthly)) blockedBy = "monthly";
+    else if (courtesyLimit !== null && lifetimeUsed + n > courtesyLimit) blockedBy = "courtesy";
     else if (wouldExceed(dailyUsed, entitlement.daily)) blockedBy = "daily";
 
     if (blockedBy) {
@@ -99,7 +127,8 @@ async function consumeUsage({ db, holder, uid, entitlement, now = new Date(), un
           monthlyUsed,
           dailyUsed,
           cycle: entitlement.cycle,
-          now
+          now,
+          courtesy: courtesyLimit !== null ? { limit: courtesyLimit, used: lifetimeUsed } : null
         })
       };
     }
@@ -130,7 +159,17 @@ async function consumeUsage({ db, holder, uid, entitlement, now = new Date(), un
       refs.push(dailyRef);
     }
     if (lifetimeRef) {
-      transaction.set(lifetimeRef, { count: countOf(lifetimeSnap) + n, updatedAt: stamp }, { merge: true });
+      const lifetimeData = { count: lifetimeUsed + n, updatedAt: stamp };
+      // Cuenta frecuente (ya sin cortesía): lleva cuántos días distintos vuelve a
+      // usar sus consultas diarias sin pagar (free-tier.js → "Cuota agotada").
+      if (entitlement.courtesy?.exhausted) {
+        const lastDay = lifetimeSnap && lifetimeSnap.exists ? lifetimeSnap.get("lastRepeatDay") : null;
+        if (lastDay !== day) {
+          lifetimeData.repeatDays = Number((lifetimeSnap && lifetimeSnap.exists && lifetimeSnap.get("repeatDays")) || 0) + 1;
+          lifetimeData.lastRepeatDay = day;
+        }
+      }
+      transaction.set(lifetimeRef, lifetimeData, { merge: true });
       refs.push(lifetimeRef);
     }
 
@@ -145,7 +184,8 @@ async function consumeUsage({ db, holder, uid, entitlement, now = new Date(), un
         monthlyUsed: monthlyUsed + n,
         dailyUsed: dailyUsed + n,
         cycle: entitlement.cycle,
-        now
+        now,
+        courtesy: courtesyLimit !== null ? { limit: courtesyLimit, used: lifetimeUsed + n } : null
       })
     };
   });
@@ -214,6 +254,7 @@ async function readMedia({ db, uid, entitlement }) {
 }
 
 module.exports = {
+  blockedView,
   dailyDocId,
   cycleDocId,
   usageRefs,

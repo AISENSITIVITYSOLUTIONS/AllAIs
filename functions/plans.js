@@ -188,7 +188,8 @@ function cycleFor(anchorIso, now = new Date()) {
 
 // Devuelve el límite que manda: el más cercano a agotarse.
 // El frontend lee limit/remaining/resetAt, así que esos campos describen ese límite.
-function quotaView({ monthly = null, daily = null, monthlyUsed = 0, dailyUsed = 0, cycle = null, now = new Date() }) {
+// courtesy: { limit, used } para la cortesía gratuita total (sin renovación).
+function quotaView({ monthly = null, daily = null, monthlyUsed = 0, dailyUsed = 0, cycle = null, now = new Date(), courtesy = null }) {
   const parts = [];
   if (Number.isFinite(monthly) && monthly > 0) {
     parts.push({
@@ -206,6 +207,15 @@ function quotaView({ monthly = null, daily = null, monthlyUsed = 0, dailyUsed = 
       used: dailyUsed,
       remaining: Math.max(0, daily - dailyUsed),
       resetAt: nextDailyResetIso(now)
+    });
+  }
+  if (courtesy && Number.isFinite(courtesy.limit) && courtesy.limit >= 0) {
+    parts.push({
+      scope: "courtesy",
+      limit: courtesy.limit,
+      used: Math.min(courtesy.used, courtesy.limit),
+      remaining: Math.max(0, courtesy.limit - courtesy.used),
+      resetAt: null
     });
   }
   if (!parts.length) return null;

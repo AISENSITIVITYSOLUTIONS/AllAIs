@@ -236,6 +236,7 @@ async function load() {
   renderBars($("#topUsers"), data.topUsers, (k) => (k.startsWith("code:") ? `Código ${k.slice(5)}` : k));
   renderCodes(data.codes);
   renderRecent(data.recent);
+  loadQuotaExhausted().catch((error) => { $("#qxMsg").textContent = error.message; });
 }
 
 async function saveCode(values) {
@@ -352,3 +353,80 @@ $("#mailForm").addEventListener("click", async (event) => {
 });
 
 enter();
+
+// ---------- Cuota agotada ----------
+// Cuentas gratuitas que vuelven a usar lo gratis sin pagar. Se marcan solas al
+// volver 3 días distintos después de la cortesía; desde aquí se marcan o se quitan a mano.
+const QX_REASONS = { repite: "Volvió 3+ días sin pagar", cortesia: "Usó sus 12 gratis", manual: "Marcada a mano" };
+let lastQx = [];
+
+function renderQuotaExhausted(data) {
+  lastQx = data.accounts || [];
+  $("#qxTotal").textContent = `· ${data.total} cuentas`;
+  const body = $("#qxRows");
+  body.replaceChildren();
+  if (!lastQx.length) {
+    const tr = el("tr");
+    const td = el("td", "Aún no hay cuentas en Cuota agotada.", "empty");
+    td.colSpan = 6;
+    tr.append(td);
+    body.append(tr);
+    return;
+  }
+  for (const a of lastQx.slice(0, 300)) {
+    const tr = el("tr");
+    const undo = el("button", "Quitar", "btn");
+    undo.type = "button";
+    undo.addEventListener("click", () => markQuotaExhausted([a.email], false));
+    const last = el("td");
+    last.append(undo);
+    tr.append(
+      el("td", a.email),
+      el("td", String(a.count), "num"),
+      el("td", fmtDate(a.at)),
+      el("td", QX_REASONS[a.reason] || a.reason),
+      el("td", fmtDate(a.lastUse)),
+      last
+    );
+    body.append(tr);
+  }
+}
+
+async function loadQuotaExhausted() {
+  renderQuotaExhausted(await api("/admin/quota-exhausted"));
+}
+
+async function markQuotaExhausted(emails, exhausted) {
+  const msg = $("#qxMsg");
+  msg.textContent = "Guardando…";
+  try {
+    const result = await api("/admin/quota-exhausted", { method: "POST", body: JSON.stringify({ emails, exhausted }) });
+    msg.textContent = `${result.emails.length} correo(s) ${exhausted ? "en Cuota agotada" : "sin marca"}.`;
+    await loadQuotaExhausted();
+  } catch (error) {
+    msg.textContent = error.message;
+  }
+}
+
+$("#qxForm").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-qx]");
+  if (!button) return;
+  const form = event.currentTarget;
+  const mode = button.dataset.qx;
+  if (mode === "csv") {
+    const rows = [["email", "consultas_gratis", "marcada", "motivo", "ultimo_uso"], ...lastQx.map((a) => [a.email, a.count, a.at || "", a.reason, a.lastUse || ""])];
+    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    link.download = "allais-cuota-agotada.csv";
+    link.click();
+    return;
+  }
+  const emails = form.emails.value.split(/[\s,;]+/).map((e) => e.trim()).filter(Boolean);
+  if (!emails.length) {
+    $("#qxMsg").textContent = "Escribe al menos un correo.";
+    return;
+  }
+  await markQuotaExhausted(emails, mode === "mark");
+  form.emails.value = "";
+});

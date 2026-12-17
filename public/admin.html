@@ -224,6 +224,24 @@
           </div>
 
           <div class="card wide">
+            <h2>Cuota agotada <span id="qxTotal" style="font-weight:400;opacity:.7"></span></h2>
+            <p style="margin:0 0 10px;opacity:.8">Cuentas que, después de sus 12 consultas de cortesía, volvieron 3 días o más a usar sus 2 diarias sin pagar: ya no tienen consultas gratis y solo ven los planes. Se marcan solas; aquí puedes marcar o quitar correos a mano.</p>
+            <form class="codes" id="qxForm">
+              <label class="f" style="flex:1 1 320px">Correos (uno por línea o separados por coma)<textarea name="emails" rows="2" placeholder="persona@gmail.com"></textarea></label>
+              <button type="button" class="btn primary" data-qx="mark">Poner «Cuota agotada»</button>
+              <button type="button" class="btn" data-qx="unmark">Quitar marca</button>
+              <button type="button" class="btn" data-qx="csv">Descargar CSV</button>
+            </form>
+            <p class="msg" id="qxMsg" role="status"></p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Email</th><th>Consultas gratis usadas</th><th>Marcada</th><th>Motivo</th><th>Último uso</th><th></th></tr></thead>
+                <tbody id="qxRows"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card wide">
             <h2>Visitas recientes</h2>
             <div class="table-wrap">
               <table>
@@ -237,6 +255,6 @@
     </div>
 
     <script type="module" src="/auth.js?v=52"></script>
-    <script type="module" src="/admin.js?v=55"></script>
+    <script type="module" src="/admin.js?v=56"></script>
   </body>
 </html>

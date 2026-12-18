@@ -10,14 +10,15 @@ const {
   founderStatus, FOUNDER_SEATS
 } = require("../plans");
 
-test("los cuatro planes tienen las cuotas acordadas", () => {
-  assert.deepEqual(planIds().sort(), ["lanzamiento", "profesional_1", "profesional_2", "profesional_3"]);
+test("los cinco planes tienen las cuotas acordadas", () => {
+  assert.deepEqual(planIds().sort(), ["familiar", "lanzamiento", "profesional_1", "profesional_2", "profesional_3"]);
 
   const esperado = {
     lanzamiento:   { name: "Lanzamiento", monthly: 300,  daily: 10,   promo: true },
     profesional_1: { name: "Esencial",    monthly: 300,  daily: null, promo: false },
     profesional_2: { name: "Profesional", monthly: 600,  daily: null, promo: false },
-    profesional_3: { name: "Avanzado",    monthly: 1000, daily: null, promo: false }
+    profesional_3: { name: "Avanzado",    monthly: 1000, daily: null, promo: false },
+    familiar:      { name: "Familiar",    monthly: 150,  daily: 10,   promo: false }
   };
 
   for (const [id, valores] of Object.entries(esperado)) {
@@ -29,9 +30,9 @@ test("los cuatro planes tienen las cuotas acordadas", () => {
   }
 });
 
-test("solo Lanzamiento tiene tope diario", () => {
+test("solo Lanzamiento y Familiar (por persona) tienen tope diario", () => {
   const conTopeDiario = planIds().filter((id) => PLANS[id].daily);
-  assert.deepEqual(conTopeDiario, ["lanzamiento"]);
+  assert.deepEqual(conTopeDiario.sort(), ["familiar", "lanzamiento"]);
 });
 
 test("un plan inexistente no se resuelve", () => {

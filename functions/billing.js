@@ -18,6 +18,8 @@ const { resolveTrialSchedule } = require("./trial-schedule");
 const { isConfigured: isPayPalConfigured, getOAuthToken: getPayPalToken, createSubscription: createPayPalSubscriptionRemote, getSubscription: getPayPalSubscriptionRemote, verifyWebhookSignature: verifyPayPalWebhookSignature } = require("./paypal");
 const { handlePayPalWebhook } = require("./paypal-webhook-handler");
 const { planIdFor, buildCustomId, parseCustomId } = require("./paypal-status");
+const family = require("./family");
+const { isFamilyPlan } = require("./plans");
 
 if (!getApps().length) initializeApp();
 const db = getFirestore();
@@ -57,6 +59,11 @@ function plans() {
       id: "profesional_3",
       label: "AllAIs · Plan Avanzado",
       amount: Number(process.env.MP_PRICE_PROFESIONAL_3_MXN || 0)
+    },
+    familiar: {
+      id: "familiar",
+      label: "AllAIs · Plan Familiar (hasta 5 personas)",
+      amount: Number(process.env.MP_PRICE_FAMILIAR_MXN || 0)
     }
   };
 }
@@ -207,7 +214,8 @@ async function createMercadoPagoSubscription(request) {
       mock: true,
       trialEndsAt: startDate,
       trialType,
-      firstChargeAt: startDate,
+      firstChargeAt: startDate || new Date().toISOString(),
+      cycleAnchorAt: startDate || new Date().toISOString(),
       updatedAt: FieldValue.serverTimestamp()
     }, { merge: true });
     return { initPoint: null, mock: true, trialType };
@@ -224,6 +232,15 @@ async function createMercadoPagoSubscription(request) {
     : trialType === "founder"
       ? `${plan.label} — Precio fundador`
       : plan.label;
+  // Sin start_date (plan sin prueba, como el Familiar), Mercado Pago cobra el
+  // primer mes en cuanto se autoriza la tarjeta.
+  const autoRecurring = {
+    frequency: 1,
+    frequency_type: "months",
+    transaction_amount: plan.amount,
+    currency_id: CURRENCY
+  };
+  if (startDate) autoRecurring.start_date = startDate;
   const preapproval = await mercadoPago("/preapproval", {
     method: "POST",
     // payer_email (plano) y payer.email (objeto): algunas versiones del SDK y
@@ -238,15 +255,10 @@ async function createMercadoPagoSubscription(request) {
       payer: { email: payerEmail },
       back_url: BACK_URL,
       status: "pending",
-      auto_recurring: {
-        frequency: 1,
-        frequency_type: "months",
-        start_date: startDate,
-        transaction_amount: plan.amount,
-        currency_id: CURRENCY
-      }
+      auto_recurring: autoRecurring
     })
   });
+  const chargeAt = startDate || new Date().toISOString();
 
   await db.collection("subscriptions").doc(user.uid).set({
     email: user.email,
@@ -258,11 +270,60 @@ async function createMercadoPagoSubscription(request) {
     mpStatus: preapproval.status || "pending",
     trialEndsAt: startDate,
     trialType,
-    firstChargeAt: startDate,
+    firstChargeAt: chargeAt,
+    cycleAnchorAt: chargeAt,
     updatedAt: FieldValue.serverTimestamp()
   }, { merge: true });
 
   return { initPoint: preapproval.init_point, preapprovalId: String(preapproval.id), trialType };
+}
+
+// Estado que ve un miembro invitado: el plan es de otra persona (el titular).
+async function familyMemberStatus(user) {
+  const membership = await family.membershipFor({ db, email: user.email });
+  if (!membership) return null;
+  const owner = await db.collection("subscriptions").doc(membership.ownerUid).get();
+  const ownerData = owner.exists ? owner.data() : null;
+  if (!family.coversMember(ownerData, user.email)) return null;
+  const planDef = plans().familiar;
+  return {
+    status: "active",
+    plan: "familiar",
+    planLabel: planDef.label,
+    amount: 0,
+    mock: false,
+    family: { role: "member", ownerEmail: membership.ownerEmail }
+  };
+}
+
+// Plan Familiar: el titular consulta, agrega o quita miembros.
+async function familyRequest(request, action) {
+  const user = await verifyUser(request);
+  if (!user) throw httpError(401, "Inicia sesión para administrar tu familia.");
+  const owner = { uid: user.uid, email: user.email };
+  const email = family.normalizeEmail(request.body?.email);
+  try {
+    if (action === "add") {
+      const view = await family.addMember({ db, owner, email, checkEmail: require("./email-guard").checkEmail });
+      let invite = { sent: false };
+      try {
+        invite = await family.sendInvite({ ownerEmail: user.email, to: email });
+      } catch (error) {
+        console.warn("AllAIs family invite email failed", { message: error?.message });
+      }
+      return { family: view, invited: email, inviteSent: Boolean(invite.sent) };
+    }
+    if (action === "remove") {
+      return { family: await family.removeMember({ db, owner, email }) };
+    }
+    const snapshot = await db.collection("subscriptions").doc(user.uid).get();
+    const data = snapshot.exists ? snapshot.data() : null;
+    if (!data || !isFamilyPlan(data.plan)) throw httpError(409, "No tienes el Plan Familiar.");
+    return { family: family.ownerView(data) };
+  } catch (error) {
+    if (error.status) throw httpError(error.status, error.message);
+    throw error;
+  }
 }
 
 async function subscriptionStatus(request) {
@@ -273,11 +334,17 @@ async function subscriptionStatus(request) {
     return { status: "active", plan: "profesional_3", planLabel: "Administrador", admin: true, amount: 0, mock: false };
   }
   const snapshot = await db.collection("subscriptions").doc(user.uid).get();
-  if (!snapshot.exists) return { status: "none" };
-  const data = snapshot.data();
+  const data = snapshot.exists ? snapshot.data() : null;
+  // Sin suscripción propia vigente: ¿es miembro de un Plan Familiar?
+  if (!data || !["active", "pending"].includes(data.status)) {
+    const member = await familyMemberStatus(user);
+    if (member) return member;
+  }
+  if (!data) return { status: "none" };
   const toIso = (value) => (value?.toDate ? value.toDate().toISOString() : value || null);
   const planDef = plans()[data.plan] || null;
   return {
+    family: isFamilyPlan(data.plan) ? family.ownerView(data) : null,
     status: data.status || "unknown",
     plan: data.plan || null,
     planLabel: planDef ? planDef.label : null,
@@ -489,7 +556,9 @@ async function createPayPalSubscription(request) {
   const launchFreeTrial = Boolean(request.body?.launchFreeTrial);
   const schedule = resolveTrialSchedule({ launchFreeTrial, planId: plan.id, trialDays: TRIAL_DAYS });
   if (schedule.error) throw httpError(schedule.error.status, schedule.error.message);
-  const { startDate, trialType } = schedule;
+  const { trialType } = schedule;
+  // PayPal exige una fecha de inicio futura: sin prueba, arranca en 5 minutos.
+  const startDate = schedule.startDate || new Date(Date.now() + 5 * 60 * 1000).toISOString();
 
   // Crea la suscripción en PayPal.
   let subscriptionId, approvalUrl;
@@ -596,6 +665,18 @@ exports.billing = onRequest({
     }
     if (path === "/status" && request.method === "GET") {
       sendJson(response, 200, { ok: true, ...(await subscriptionStatus(request)) });
+      return;
+    }
+    if (path === "/family" && request.method === "GET") {
+      sendJson(response, 200, { ok: true, ...(await familyRequest(request, "view")) });
+      return;
+    }
+    if (path === "/family/add" && request.method === "POST") {
+      sendJson(response, 200, { ok: true, ...(await familyRequest(request, "add")) });
+      return;
+    }
+    if (path === "/family/remove" && request.method === "POST") {
+      sendJson(response, 200, { ok: true, ...(await familyRequest(request, "remove")) });
       return;
     }
     if (path === "/founder" && request.method === "GET") {

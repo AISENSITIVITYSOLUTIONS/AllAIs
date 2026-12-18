@@ -7,12 +7,13 @@
 //     Lanzamiento y solo mientras la promo siga abierta. El primer cobro se
 //     difiere al cierre de la promo (1-dic) en vez de a los 3 días habituales.
 //     Capturamos la tarjeta hoy pero no cobramos nada hasta esa fecha.
+//   - planes con trial: false (Plan Familiar): sin prueba, cobro desde el primer mes.
 //   - flujo normal: `trialDays` días de prueba desde ahora.
 //
 // Devuelve un objeto `error` {status, message} en vez de lanzar, para que el
 // llamador (billing.js) decida cómo mapearlo a un httpError.
 
-const { isPromoOpen, isLaunchTrialOpen, launchTrialEndsAtIso } = require("./plans");
+const { isPromoOpen, isLaunchTrialOpen, launchTrialEndsAtIso, planHasTrial } = require("./plans");
 
 function resolveTrialSchedule({ launchFreeTrial, planId, now = new Date(), trialDays = 3 }) {
   if (launchFreeTrial) {
@@ -31,6 +32,11 @@ function resolveTrialSchedule({ launchFreeTrial, planId, now = new Date(), trial
       startDate: new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000).toISOString(),
       trialType: "founder"
     };
+  }
+  // Planes sin prueba (Plan Familiar): se cobra desde el primer mes. Sin
+  // start_date, Mercado Pago hace el primer cobro al autorizar la tarjeta.
+  if (!planHasTrial(planId)) {
+    return { startDate: null, trialType: "none" };
   }
   return {
     startDate: new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000).toISOString(),

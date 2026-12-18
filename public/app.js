@@ -3493,7 +3493,7 @@ async function init() {
   // la flag preserva la intención entre pasos. Validamos contra una lista
   // blanca para evitar valores arbitrarios desde el query string.
   const planParam = new URLSearchParams(window.location.search).get("plan");
-  const VALID_PLANS = new Set(["lanzamiento", "profesional_1", "profesional_2", "profesional_3"]);
+  const VALID_PLANS = new Set(["lanzamiento", "profesional_1", "profesional_2", "profesional_3", "familiar"]);
   if (planParam && VALID_PLANS.has(planParam)) {
     sessionStorage.setItem("allais_plan_intent", planParam);
     // Limpia el query string para no ensuciar refreshes posteriores.

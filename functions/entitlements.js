@@ -9,6 +9,7 @@
 // no deje activo un plan que ya se canceló o cuyo cobro falló.
 
 const { getPlan, cycleFor } = require("./plans");
+const { membershipFor, coversMember } = require("./family");
 
 const REVALIDATE_AFTER_MS = 6 * 60 * 60 * 1000;
 
@@ -87,19 +88,12 @@ function isStale(lastVerifiedAt, now, maxAgeMs) {
  * @param {Function} [options.verifyPreapproval]  Consulta a Mercado Pago, inyectada para poder probarla.
  * @param {Date}     [options.now]
  */
-async function resolveEntitlement({
-  db,
-  uid,
-  freeDaily,
-  verifyPreapproval = null,
-  now = new Date(),
-  revalidateAfterMs = REVALIDATE_AFTER_MS
-}) {
-  if (!uid) return freeEntitlement(freeDaily, "anonymous");
-
+// Lee la suscripción de un uid y, si da derecho al plan pero lleva horas sin
+// confirmarse, la revalida contra Mercado Pago. Devuelve null si no existe.
+async function readSubscription({ db, uid, verifyPreapproval, now, revalidateAfterMs }) {
   const ref = db.collection("subscriptions").doc(uid);
   const snapshot = await ref.get();
-  if (!snapshot.exists) return freeEntitlement(freeDaily, "no_subscription");
+  if (!snapshot.exists) return null;
 
   const data = snapshot.data() || {};
   let status = String(data.status || "unknown");
@@ -122,19 +116,19 @@ async function resolveEntitlement({
       console.error("AllAIs entitlement revalidation failed", { uid, message: error?.message });
     }
   }
+  return { data, status };
+}
 
-  if (!GRANTS_PLAN.has(status)) return freeEntitlement(freeDaily, `status_${status}`);
-
+// Derecho de pago a partir de una suscripción ya leída.
+function planEntitlement(data, status, now, source = "subscription", extra = {}) {
   const plan = getPlan(data.plan);
-  if (!plan) return freeEntitlement(freeDaily, "unknown_plan");
-
+  if (!plan) return null;
   // El ciclo se ancla a la fecha de alta del cobro. Si falta, se usa la última
   // actualización: es preferible una ventana aproximada a quedarse sin cuota.
   const anchor = toIso(data.trialEndsAt) || toIso(data.cycleAnchorAt) || toIso(data.updatedAt);
   const cycle = anchor ? cycleFor(anchor, now) : null;
-
   return {
-    source: "subscription",
+    source,
     reason: null,
     planId: plan.id,
     planName: plan.name,
@@ -143,8 +137,66 @@ async function resolveEntitlement({
     daily: plan.daily,
     images: plan.images || 0,
     videoSeconds: plan.videoSeconds || 0,
-    cycle
+    cycle,
+    ...extra
   };
+}
+
+// Plan Familiar: un miembro invitado recibe el cupo del plan (por persona) mientras
+// la suscripción del titular siga activa, en el Plan Familiar y con su correo en la lista.
+async function familyEntitlement({ db, email, verifyPreapproval, now, revalidateAfterMs }) {
+  const membership = await membershipFor({ db, email });
+  if (!membership) return null;
+  const owner = await readSubscription({ db, uid: membership.ownerUid, verifyPreapproval, now, revalidateAfterMs });
+  if (!owner || !coversMember({ ...owner.data, status: owner.status }, email)) return null;
+  return planEntitlement(owner.data, owner.status, now, "family", {
+    familyOwnerUid: membership.ownerUid,
+    familyOwnerEmail: membership.ownerEmail
+  });
+}
+
+/**
+ * Resuelve el derecho de uso del usuario.
+ *
+ * @param {object}   options
+ * @param {object}   options.db               Firestore.
+ * @param {string}   options.uid              Identidad verificada por Firebase Auth.
+ * @param {string}   [options.email]          Correo verificado: permite reconocer a miembros del Plan Familiar.
+ * @param {number}   options.freeDaily        Cupo diario de quien no tiene suscripción.
+ * @param {Function} [options.verifyPreapproval]  Consulta a Mercado Pago, inyectada para poder probarla.
+ * @param {Date}     [options.now]
+ */
+async function resolveEntitlement({
+  db,
+  uid,
+  email = null,
+  freeDaily,
+  verifyPreapproval = null,
+  now = new Date(),
+  revalidateAfterMs = REVALIDATE_AFTER_MS
+}) {
+  if (!uid) return freeEntitlement(freeDaily, "anonymous");
+
+  const own = await readSubscription({ db, uid, verifyPreapproval, now, revalidateAfterMs });
+  let reason = "no_subscription";
+  if (own) {
+    if (GRANTS_PLAN.has(own.status)) {
+      const granted = planEntitlement(own.data, own.status, now);
+      if (granted) return granted;
+      reason = "unknown_plan";
+    } else {
+      reason = `status_${own.status}`;
+    }
+  }
+
+  // Sin plan propio: ¿alguien la incluyó en su Plan Familiar? Un miembro cuenta
+  // como cuenta que paga, así que "Cuota agotada" (free-tier.js) no le aplica.
+  if (email) {
+    const family = await familyEntitlement({ db, email, verifyPreapproval, now, revalidateAfterMs });
+    if (family) return family;
+  }
+
+  return freeEntitlement(freeDaily, reason);
 }
 
 module.exports = {

@@ -769,6 +769,7 @@ const PLAN_MAX_TIER = {
   free: "economy",
   lanzamiento: "standard",
   profesional_1: "standard", // Esencial
+  familiar: "standard",      // Familiar (por persona, mismo nivel que Esencial)
   profesional_2: "premium",  // Profesional
   profesional_3: "premium"   // Avanzado
 };

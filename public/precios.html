@@ -55,7 +55,8 @@
         { "@type": "Offer", "name": "Lanzamiento",  "price": "99",  "priceCurrency": "MXN", "url": "https://allais.nni.ai/?plan=lanzamiento",   "availability": "https://schema.org/InStock" },
         { "@type": "Offer", "name": "Esencial",     "price": "199", "priceCurrency": "MXN", "url": "https://allais.nni.ai/?plan=profesional_1", "availability": "https://schema.org/InStock" },
         { "@type": "Offer", "name": "Profesional",  "price": "299", "priceCurrency": "MXN", "url": "https://allais.nni.ai/?plan=profesional_2", "availability": "https://schema.org/InStock" },
-        { "@type": "Offer", "name": "Avanzado",     "price": "399", "priceCurrency": "MXN", "url": "https://allais.nni.ai/?plan=profesional_3", "availability": "https://schema.org/InStock" }
+        { "@type": "Offer", "name": "Avanzado",     "price": "399", "priceCurrency": "MXN", "url": "https://allais.nni.ai/?plan=profesional_3", "availability": "https://schema.org/InStock" },
+        { "@type": "Offer", "name": "Familiar (hasta 5 personas)", "price": "300", "priceCurrency": "MXN", "url": "https://allais.nni.ai/?plan=familiar", "availability": "https://schema.org/InStock" }
       ]
     }
     </script>
@@ -408,6 +409,24 @@
       .pay-chip { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 12px; border-radius: 9px; background: #fff; box-shadow: 0 4px 12px -6px rgba(0,0,0,.5); }
       .pay-chip img { display: block; height: 20px; width: auto; }
       .pay-chip.is-mp img { height: 22px; }
+      .family {
+        display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center;
+        max-width: 1120px; margin: 0 auto 28px; padding: 26px 28px; border-radius: 20px;
+        background: linear-gradient(120deg, rgba(185, 28, 28, .18), rgba(21, 128, 61, .16));
+        border: 1px solid rgba(248, 113, 113, .35);
+      }
+      .family h2 { margin: 10px 0 8px; font-size: 26px; }
+      .family p { margin: 0 0 10px; opacity: .88; }
+      .family ul { margin: 0; padding-left: 18px; opacity: .9; }
+      .family-badge { display: inline-block; padding: 5px 12px; border-radius: 999px; background: linear-gradient(120deg, #b91c1c, #15803d); color: #fff; font-weight: 700; font-size: 13px; }
+      .family-buy { text-align: center; min-width: 220px; }
+      .family-per { color: #86efac; font-weight: 700; margin: 4px 0 14px; }
+      .family .cta { display: block; padding: 13px 18px; border-radius: 11px; background: #fff; color: #7f1d1d; font-weight: 700; text-align: center; }
+      .family .cta:hover { filter: brightness(.95); text-decoration: none; }
+      .family .price { display: flex; align-items: baseline; gap: 6px; justify-content: center; }
+      .family .price .amount { font-family: "Newsreader", Georgia, serif; font-weight: 600; font-size: 48px; line-height: 1; color: var(--text); }
+      .family .price .currency { font-size: 14px; color: var(--muted); font-weight: 500; }
+      @media (max-width: 760px) { .family { grid-template-columns: 1fr; } .family-buy { min-width: 0; } }
     </style>
   </head>
   <body>
@@ -429,7 +448,25 @@
       <section class="hero">
         <div class="eyebrow">Planes y precios</div>
         <h1>Elige el plan que acompaña tu trabajo</h1>
-        <p>Un solo prompt, cuatro modelos trabajando a la vez: <strong>ChatGPT, Claude, Gemini y DeepSeek</strong>. Prueba 3 días gratis cualquier plan de pago; cancelas cuando quieras.</p>
+        <p>Un solo prompt, cuatro modelos trabajando a la vez: <strong>ChatGPT, Claude, Gemini y DeepSeek</strong>. Prueba 3 días gratis cualquier plan individual; cancelas cuando quieras.</p>
+      </section>
+
+      <section class="family" aria-label="Plan Familiar">
+        <div class="family-copy">
+          <span class="family-badge">🎄 Regala IA esta Navidad</span>
+          <h2>Plan Familiar: AllAIs para 5 personas</h2>
+          <p>Una sola suscripción para ti y 4 familiares. Cada quien entra con su propia cuenta de Google y tiene sus propias consultas. Tú invitas por correo y cambias a quien quieras.</p>
+          <ul>
+            <li>150 consultas al mes por persona, 10 al día</li>
+            <li>Los modelos de Esencial · 5 imágenes al mes por persona</li>
+            <li>Se cobra desde el primer mes, sin periodo de prueba · cancelas cuando quieras</li>
+          </ul>
+        </div>
+        <div class="family-buy">
+          <div class="price"><span class="amount">$300</span><span class="currency">MXN / mes</span></div>
+          <div class="family-per">$60 por persona</div>
+          <a class="cta" href="/?plan=familiar" data-track-cta="primary" data-cta-source="pricing_card_familiar" data-cta-location="pricing_page">Regalar el Plan Familiar</a>
+        </div>
       </section>
 
       <section class="grid" aria-label="Planes disponibles">

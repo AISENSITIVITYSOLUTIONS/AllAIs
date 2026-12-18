@@ -60,7 +60,7 @@ escriben en Firestore sin llamar a Mercado Pago.
    ```powershell
    firebase functions:secrets:set MP_WEBHOOK_SECRET
    ```
-4. **Montos:** definir `MP_PRICE_LANZAMIENTO_MXN`, `MP_PRICE_PROFESIONAL_1_MXN`, `MP_PRICE_PROFESIONAL_2_MXN` y `MP_PRICE_PROFESIONAL_3_MXN` en `functions/.env` (por ejemplo 99, 199, 299 y 399) antes de desplegar. Mientras estén vacíos, el backend responde que el plan no tiene precio y **no cobra**.
+4. **Montos:** definir `MP_PRICE_LANZAMIENTO_MXN`, `MP_PRICE_PROFESIONAL_1_MXN`, `MP_PRICE_PROFESIONAL_2_MXN`, `MP_PRICE_PROFESIONAL_3_MXN` y `MP_PRICE_FAMILIAR_MXN` en `functions/.env` (por ejemplo 99, 199, 299, 399 y 300) antes de desplegar. Mientras estén vacíos, el backend responde que el plan no tiene precio y **no cobra**.
 5. **Webhook:** en Mercado Pago Developers → Webhooks, registrar `https://allais.nni.ai/billing/webhook` y suscribirse al evento de **Planes y suscripciones**.
 6. **Despliegue:**
    ```powershell
@@ -261,3 +261,14 @@ Sirve sobre todo mientras no se tenga un comprador de prueba válido para el san
 - Confirmar con Mercado Pago que la prueba gratuita por fecha de inicio diferido se comporta como se espera en producción.
 - Quitar `BILLING_MOCK` y `MP_PAYER_EMAIL` del `.env` de producción, cambiar el secreto al token de producción y registrar el webhook en modo productivo.
 - ~~Validar la firma `x-signature` del webhook antes de aceptar notificaciones en producción.~~ ✅ Implementado: el webhook rechaza con 401 toda notificación sin firma válida. El secreto se guarda en Secret Manager como `MP_WEBHOOK_SECRET`.
+
+
+## Plan Familiar («Regala IA esta Navidad»)
+
+- Plan `familiar`: $300 MXN al mes (`MP_PRICE_FAMILIAR_MXN`), hasta 5 personas (titular + 4 invitados).
+- **Sin prueba gratis:** el preapproval se crea sin `start_date`, así que Mercado Pago cobra el primer mes al autorizar la tarjeta.
+- Cupo **por persona**: 150 consultas al mes y 10 al día, 5 imágenes, modelos de nivel Esencial (`functions/plans.js`).
+- El titular invita y quita miembros desde el diálogo de planes (`/billing/family`, `/billing/family/add`, `/billing/family/remove`). Se envía un correo de invitación si hay SMTP.
+- Los miembros cuentan como cuentas que pagan: «Cuota agotada» no les aplica. Si el titular cancela o cambia de plan, pierden el acceso solos.
+- Datos: `subscriptions/<uid>.familyMembers` y el índice `familyMembers/<correo>`.
+- PayPal: solo si existe `PAYPAL_PLAN_FAMILIAR`; el botón de la web usa Mercado Pago directo.

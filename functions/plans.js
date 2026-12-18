@@ -63,8 +63,43 @@ const PLANS = {
     images: 80,
     videoSeconds: 90,
     promo: false
+  },
+  // Plan Familiar («Regala IA esta Navidad»): una suscripción paga el titular y la
+  // comparten hasta `members` personas en total (titular incluido). Cada persona
+  // entra con su propia cuenta y tiene su propio cupo: monthly y daily son POR
+  // PERSONA, no compartidos. El tope diario contiene el costo de API.
+  // trial: false = se cobra desde el primer mes, sin días de prueba.
+  familiar: {
+    id: "familiar",
+    name: "Familiar",
+    label: "AllAIs · Plan Familiar (hasta 5 personas)",
+    amountEnv: "MP_PRICE_FAMILIAR_MXN",
+    monthly: 150,
+    daily: 10,
+    images: 5,
+    videoSeconds: 0,
+    promo: false,
+    trial: false,
+    members: 5
   }
 };
+
+const FAMILY_PLAN_ID = "familiar";
+
+function isFamilyPlan(id) {
+  return String(id || "") === FAMILY_PLAN_ID;
+}
+
+// Personas que puede invitar el titular (el total del plan menos él mismo).
+function familyInviteSlots() {
+  return Math.max(0, (PLANS[FAMILY_PLAN_ID].members || 1) - 1);
+}
+
+// ¿Este plan tiene días de prueba antes del primer cobro?
+function planHasTrial(id) {
+  const plan = PLANS[String(id || "")];
+  return !plan || plan.trial !== false;
+}
 
 function getPlan(id) {
   return PLANS[String(id || "")] || null;
@@ -240,6 +275,10 @@ function exceeded({ monthly = null, daily = null, monthlyUsed = 0, dailyUsed = 0
 
 module.exports = {
   PLANS,
+  FAMILY_PLAN_ID,
+  isFamilyPlan,
+  familyInviteSlots,
+  planHasTrial,
   QUOTA_TIME_ZONE,
   TZ_OFFSET_HOURS,
   PROMO_ENDS_AT,

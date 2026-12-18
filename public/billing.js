@@ -80,7 +80,20 @@ const LAUNCH = {
   deadline: "Precio fundador: $99 al mes para los primeros 100 suscriptores, a más tardar el 31 de diciembre de 2026."
 };
 
-const ALL_PLANS = [...PLANS, LAUNCH];
+// Plan Familiar («Regala IA esta Navidad»): una suscripción para hasta 5 personas,
+// cada una con su cuenta y su propio cupo. Se cobra desde el primer mes (sin prueba).
+// El listón navideño se muestra hasta el Día de Reyes; el plan sigue después.
+const FAMILY = {
+  id: "familiar",
+  name: "Familiar",
+  price: 300,
+  people: 5,
+  perPerson: 60
+};
+const CHRISTMAS_ENDS_AT = Date.UTC(2027, 0, 7, 6, 0, 0);
+const christmasOn = () => Date.now() < CHRISTMAS_ENDS_AT;
+
+const ALL_PLANS = [...PLANS, LAUNCH, FAMILY];
 const PLAN_NAME = Object.fromEntries(ALL_PLANS.map((plan) => [plan.id, plan.name]));
 
 const STATUS_TEXT = {
@@ -325,6 +338,30 @@ const STYLES = `
 .billing-launch .billing-choose { width: auto; flex: none; margin: 0; padding: 10px 20px; font-size: .92rem; }
 
 .billing-manage { display: flex; justify-content: center; margin-top: 16px; }
+.billing-card--family { border-color: rgba(220, 38, 38, .55); }
+@media (min-width: 1101px) {
+  .billing-card--family { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1.2fr; column-gap: 36px; align-content: start; }
+  .billing-card--family > .billing-card-top { grid-column: 1; grid-row: 1; }
+  .billing-card--family > .billing-price { grid-column: 1; grid-row: 2; }
+  .billing-card--family > .billing-per-person { grid-column: 1; grid-row: 3; }
+  .billing-card--family > .billing-choose { grid-column: 1; grid-row: 4; align-self: end; }
+  .billing-card--family > .billing-features { grid-column: 2; grid-row: 1 / span 3; }
+  .billing-card--family > .billing-launch-deadline { grid-column: 2; grid-row: 4; align-self: end; margin: 0; }
+}
+.billing-ribbon--family { background: linear-gradient(120deg, #b91c1c, #15803d); color: #fff; }
+.billing-per-person { margin: -4px 0 10px; color: #86efac; font-weight: 700; font-size: 14px; }
+.billing-family { margin: 18px auto 0; max-width: 560px; padding: 16px 18px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); }
+.billing-family[hidden] { display: none; }
+.billing-family-title { margin: 0 0 4px; font-size: 17px; }
+.billing-family-hint { margin: 0 0 10px; opacity: .8; font-size: 14px; }
+.billing-family-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.billing-family-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: 14px; word-break: break-all; }
+.billing-family-list li.is-owner { opacity: .75; }
+.billing-family-remove { border: 0; background: transparent; color: #fca5a5; cursor: pointer; font: inherit; font-size: 13px; }
+.billing-family-form { display: flex; gap: 8px; }
+.billing-family-form[hidden] { display: none; }
+.billing-family-form input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.25); color: inherit; font: inherit; }
+.billing-family-add { padding: 10px 16px; border: 0; border-radius: 10px; background: #5b47e0; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 .billing-manage[hidden] { display: none; }
 .billing-cancel {
   padding: 9px 18px;
@@ -777,8 +814,15 @@ let current = { status: "none", plan: null };
 // subscription_completed más de una vez por sesión.
 let _lastCtaStatus = null;
 
+// Incluye a quien usa el plan como miembro de un Plan Familiar.
 function hasLiveSubscription() {
   return current.status === "active" || current.status === "pending";
+}
+
+// Solo la suscripción propia: un miembro de familia no puede cambiar ni cancelar
+// el plan del titular, pero sí contratar uno propio.
+function ownsSubscription() {
+  return hasLiveSubscription() && current.family?.role !== "member";
 }
 
 function injectStyles() {
@@ -860,6 +904,113 @@ function planCard(plan) {
   return card;
 }
 
+function familyCard() {
+  const xmas = christmasOn();
+  const card = node("article", { class: "billing-card billing-card--family" + (xmas ? " is-featured" : ""), "data-plan": FAMILY.id });
+  card.append(node("p", { class: "billing-ribbon billing-ribbon--family" }, xmas ? "🎄 Regala IA esta Navidad" : "👨‍👩‍👧‍👦 Para toda la familia"));
+
+  const top = node("div", { class: "billing-card-top" });
+  const heading = node("div", {});
+  heading.append(node("h3", {}, FAMILY.name));
+  heading.append(node("p", { class: "billing-tagline" }, `Hasta ${FAMILY.people} personas, cada una con su cuenta.`));
+  top.append(heading);
+
+  const price = node("div", { class: "billing-price" });
+  price.append(node("strong", {}, `$${FAMILY.price}`), node("span", {}, "MXN / mes"));
+  const per = node("p", { class: "billing-per-person" }, `Equivale a $${FAMILY.perPerson} por persona`);
+
+  const list = node("ul", { class: "billing-features" });
+  [
+    `${FAMILY.people} cuentas: tú y 4 familiares`,
+    "150 consultas al mes por persona, 10 al día",
+    "Los modelos de Esencial · 5 imágenes al mes por persona",
+    "Invitas por correo y quitas cuando quieras"
+  ].forEach((feature) => {
+    const item = node("li", {});
+    item.append(checkIcon(), node("span", {}, feature));
+    list.append(item);
+  });
+
+  const note = node("p", { class: "billing-launch-deadline" });
+  note.innerHTML = "Se cobra desde el primer mes, <b>sin periodo de prueba</b>. Cancelas cuando quieras y no se vuelve a cobrar.";
+
+  const choose = node("button", { type: "button", class: "billing-choose", "data-choose": FAMILY.id }, xmas ? "Regalar el Plan Familiar" : "Elegir Familiar");
+  choose.addEventListener("click", () => choosePlan(FAMILY.id, choose));
+
+  card.append(top, price, per, list, note, choose);
+  return card;
+}
+
+// Panel del titular del Plan Familiar: lista de miembros, invitar y quitar.
+function familyPanel() {
+  const panel = node("section", { class: "billing-family", id: "billingFamily", hidden: "" });
+  panel.append(node("h3", { class: "billing-family-title", id: "billingFamilyTitle" }, "Tu familia"));
+  panel.append(node("p", { class: "billing-family-hint", id: "billingFamilyHint" }, ""));
+  panel.append(node("ul", { class: "billing-family-list", id: "billingFamilyList" }));
+  const form = node("form", { class: "billing-family-form", id: "billingFamilyForm" });
+  const input = node("input", { type: "email", required: "", id: "billingFamilyEmail", placeholder: "correo de Google de tu familiar", autocomplete: "off", "aria-label": "Correo de tu familiar" });
+  const add = node("button", { type: "submit", class: "billing-family-add" }, "Invitar");
+  form.append(input, add);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    setMessage("");
+    add.disabled = true;
+    try {
+      const data = await billingRequest("/family/add", { method: "POST", body: JSON.stringify({ email: input.value }) });
+      input.value = "";
+      current.family = data.family;
+      paintFamily();
+      trackEvent("family_member_added", { members: data.family.members.length });
+      setMessage(data.inviteSent
+        ? `Listo: le enviamos la invitación a ${data.invited}.`
+        : `Listo: ${data.invited} ya tiene acceso. Avísale que entre con ese correo.`, true);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      add.disabled = false;
+    }
+  });
+  panel.append(form);
+  return panel;
+}
+
+function paintFamily() {
+  const panel = document.getElementById("billingFamily");
+  if (!panel) return;
+  const fam = current.family;
+  const isOwner = ownsSubscription() && current.plan === FAMILY.id && fam?.role === "owner";
+  panel.hidden = !isOwner;
+  if (!isOwner) return;
+  const used = fam.members.length + 1;
+  document.getElementById("billingFamilyTitle").textContent = `Tu familia · ${used} de ${fam.totalPeople || FAMILY.people} personas`;
+  document.getElementById("billingFamilyHint").textContent = current.status === "active"
+    ? "Cada persona entra a AllAIs con su correo de Google y tiene sus propias consultas."
+    : "Puedes invitar desde ya; el acceso se activa cuando Mercado Pago confirme tu pago.";
+  const list = document.getElementById("billingFamilyList");
+  list.replaceChildren();
+  list.append(node("li", { class: "is-owner" }, "Tú (titular)"));
+  fam.members.forEach((email) => {
+    const item = node("li", {});
+    const remove = node("button", { type: "button", class: "billing-family-remove", "aria-label": `Quitar a ${email}` }, "Quitar");
+    remove.addEventListener("click", async () => {
+      setMessage("");
+      remove.disabled = true;
+      try {
+        const data = await billingRequest("/family/remove", { method: "POST", body: JSON.stringify({ email }) });
+        current.family = data.family;
+        paintFamily();
+        setMessage(`${email} ya no está en tu familia.`, true);
+      } catch (error) {
+        remove.disabled = false;
+        setMessage(error.message);
+      }
+    });
+    item.append(node("span", {}, email), remove);
+    list.append(item);
+  });
+  document.getElementById("billingFamilyForm").hidden = fam.free <= 0;
+}
+
 function launchCard() {
   const founder = founderPhase();
   const card = node("article", { class: "billing-card billing-card--launch" + (founder ? " is-featured" : ""), "data-plan": LAUNCH.id });
@@ -897,7 +1048,7 @@ function launchCard() {
       if (!data) return;
       if (!data.open) {
         founderSoldOut = true;
-        if (!(hasLiveSubscription() && current.plan === LAUNCH.id)) card.hidden = true;
+        if (!(ownsSubscription() && current.plan === LAUNCH.id)) card.hidden = true;
         return;
       }
       const left = data.left === 1 ? `Queda 1 lugar de ${data.seats}` : `Quedan ${data.left} lugares de ${data.seats}`;
@@ -1076,8 +1227,11 @@ function buildDialog() {
   head.append(title, sub, status);
 
   const grid = node("div", { class: "billing-grid" });
+  // En temporada navideña el Plan Familiar va primero.
+  if (christmasOn()) grid.append(familyCard());
   if (promoOpen()) grid.append(launchCard());
   PLANS.forEach((plan) => grid.append(planCard(plan)));
+  if (!christmasOn()) grid.append(familyCard());
 
   const manage = node("div", { class: "billing-manage", id: "billingManage", hidden: "" });
   const cancel = node("button", { type: "button", class: "billing-cancel", id: "billingCancel" }, CANCEL_LABEL);
@@ -1092,7 +1246,7 @@ function buildDialog() {
   );
   foot.append(securePaySeal());
 
-  sheet.append(close, eyebrow, head, lockPanel(), exitPanel(), grid, launchStrip(), manage, message, foot);
+  sheet.append(close, eyebrow, head, lockPanel(), exitPanel(), grid, launchStrip(), familyPanel(), manage, message, foot);
   dialog.append(sheet);
   dialog.addEventListener("click", (event) => { if (event.target === dialog) requestClose(); });
   // Esc: misma regla que el botón de cerrar.
@@ -1121,7 +1275,7 @@ function resetCancel() {
 }
 
 function paintPlans({ signedIn = true } = {}) {
-  const live = signedIn && hasLiveSubscription();
+  const live = signedIn && ownsSubscription();
 
   // Terminada la promoción, Lanzamiento desaparece. Quien ya lo tenga contratado lo sigue viendo.
   const launchVisible = promoOpen() || (live && current.plan === LAUNCH.id);
@@ -1141,16 +1295,23 @@ function paintPlans({ signedIn = true } = {}) {
     button.disabled = !signedIn || isCurrent;
     button.textContent = isCurrent
       ? "Tu plan actual"
-      : `${live ? "Cambiar a" : "Elegir"} ${plan.name}`;
+      : (!live && plan.id === FAMILY.id && christmasOn())
+        ? "Regalar el Plan Familiar"
+        : `${live ? "Cambiar a" : "Elegir"} ${plan.name}`;
   });
 
   document.getElementById("billingManage").hidden = !live;
+  paintFamily();
   document.getElementById("billingTitle").innerHTML = live ? HEAD_LIVE.title : HEAD_NEW.title;
   document.getElementById("billingSub").textContent = live ? HEAD_LIVE.sub : HEAD_NEW.sub;
 }
 
 function statusLine(data) {
+  if (data.family?.role === "member") {
+    return `Plan Familiar activo: te lo regaló ${data.family.ownerEmail || "tu familia"}. 🎁`;
+  }
   const base = STATUS_TEXT[data.status] || "";
+  if (data.plan === FAMILY.id && data.status === "pending") return "Plan Familiar. Falta confirmar tu pago en Mercado Pago.";
   const name = PLAN_NAME[data.plan];
   if (!name) return base;
   if (data.status === "active") return `Plan ${name}. Tu suscripción está activa.`;
@@ -1166,7 +1327,7 @@ async function refreshStatus({ fromReturn = false } = {}) {
 
   const user = await window.AllAIsAuth.currentUser().catch(() => null);
   if (!user) {
-    current = { status: "none", plan: null };
+    current = { status: "none", plan: null, family: null };
     statusEl.textContent = "Inicia sesión para elegir un plan.";
     paintPlans({ signedIn: false });
     updateCtaButton();
@@ -1175,7 +1336,7 @@ async function refreshStatus({ fromReturn = false } = {}) {
 
   try {
     const data = await billingRequest("/status");
-    current = { status: data.status, plan: data.plan || null };
+    current = { status: data.status, plan: data.plan || null, family: data.family || null };
     statusEl.textContent = statusLine(data);
     paintPlans();
     updateCtaButton({ fromReturn });
@@ -1367,7 +1528,7 @@ async function choosePlan(planId, button, opts = {}) {
     plan_name: chosenPlanForTrack ? chosenPlanForTrack.name : planId,
     value: chosenPlanForTrack ? chosenPlanForTrack.price : 0,
     currency: "MXN",
-    changing: hasLiveSubscription()
+    changing: ownsSubscription()
   });
   const user = await window.AllAIsAuth.currentUser().catch(() => null);
   if (!user) {
@@ -1376,7 +1537,7 @@ async function choosePlan(planId, button, opts = {}) {
     return { ok: false, reason: "no_auth" };
   }
 
-  const changing = hasLiveSubscription();
+  const changing = ownsSubscription();
   // Transparencia de cobros: si el usuario ya tiene plan y está cambiando a
   // otro, confirmamos el nuevo monto ANTES de ejecutar el cambio. Así la
   // plataforma avisa el cobro, no solo el correo de Mercado Pago.
@@ -1399,7 +1560,13 @@ async function choosePlan(planId, button, opts = {}) {
   try {
     // Seleccionar plataforma de pago antes de proseguir (solo para nuevas suscripciones)
     let gateway = "mercado_pago"; // default
-    if (!changing) {
+    if (!changing && planId === FAMILY.id) {
+      // El Plan Familiar se cobra con Mercado Pago (sin selector de pasarela).
+      if (dialog && dialog.open) {
+        dialog.close();
+        await new Promise(r => setTimeout(r, 0));
+      }
+    } else if (!changing) {
       restore(); // Restaurar antes de mostrar el diálogo
       // Cerrar el billingDialog antes de mostrar el selector de gateway.
       // `dialog` es la variable de módulo (más fiable que getElementById).

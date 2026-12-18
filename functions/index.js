@@ -713,6 +713,7 @@ async function entitlementFor(user) {
   const entitlement = await resolveEntitlement({
     db,
     uid: user.uid,
+    email: user.email || null,
     freeDaily: DAILY_QUERY_LIMIT,
     verifyPreapproval
   });

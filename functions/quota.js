@@ -10,6 +10,7 @@
 //   <uid>_c_<claveDeCiclo>  consumo del ciclo de facturación
 
 const { dayKey, quotaView, exceeded } = require("./plans");
+const { offerAt } = require("./free-tier");
 
 function dailyDocId(holder, day) {
   return `${holder}_${day}`;
@@ -51,10 +52,22 @@ function courtesyPart(entitlement, lifetimeUsed) {
   return null;
 }
 
+// Avance de la cortesía tras esta consulta. offer: true a partir de la mitad y
+// hasta agotarla; la app lo usa para mostrar una sola vez la oferta de un plan.
+function freeProgress(entitlement, used) {
+  const total = Number(entitlement.courtesy?.total) || 0;
+  if (entitlement.source !== "free" || !total) return null;
+  return { used, total, dailyAfter: Number(entitlement.courtesy.dailyAfter) || 0, offer: used >= offerAt(total) && used <= total };
+}
+
 // Vista de una cuenta en "Cuota agotada": sin consultas y sin renovación.
 function blockedView(entitlement) {
   const limit = Number(entitlement.courtesy?.total) || 0;
   return { limit, remaining: 0, resetAt: null, scope: "courtesy", courtesy: { scope: "courtesy", limit, used: limit, remaining: 0, resetAt: null } };
+}
+
+function withFree(free, view) {
+  return free && view ? { ...view, free } : view;
 }
 
 // Lectura sin consumir, para mostrar el estado de la cuota.
@@ -173,12 +186,13 @@ async function consumeUsage({ db, holder, uid, entitlement, now = new Date(), un
       refs.push(lifetimeRef);
     }
 
+    const free = lifetimeRef ? freeProgress(entitlement, lifetimeUsed + n) : null;
     return {
       ok: true,
       blockedBy: null,
       refs,
       units: n,
-      quota: quotaView({
+      quota: withFree(free, quotaView({
         monthly: entitlement.monthly,
         daily: entitlement.daily,
         monthlyUsed: monthlyUsed + n,
@@ -186,7 +200,7 @@ async function consumeUsage({ db, holder, uid, entitlement, now = new Date(), un
         cycle: entitlement.cycle,
         now,
         courtesy: courtesyLimit !== null ? { limit: courtesyLimit, used: lifetimeUsed + n } : null
-      })
+      }))
     };
   });
 }

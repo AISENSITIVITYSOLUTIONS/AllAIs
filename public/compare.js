@@ -282,6 +282,7 @@
       // La cuota consumida llega en all_done: la reflejamos en la UI de app.js.
       if (ev.quota && typeof window.AllAIsApp?.setQuota === "function") {
         window.AllAIsApp.setQuota(ev.quota);
+        if (ev.failed < ev.total) window.AllAIsApp.showFreeOffer?.(block.el, ev.quota);
       }
       maybeAddConsolidate(block);
     }

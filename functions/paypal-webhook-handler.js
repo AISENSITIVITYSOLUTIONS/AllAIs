@@ -3,6 +3,7 @@
 // Separada de paypal.js para poder probarla sin firebase-admin. Las
 // dependencias (Firestore, consulta a PayPal, reloj) se inyectan desde afuera.
 
+const { isStaleNotice } = require("./pending-checkout");
 const { mapSubscriptionStatus, isRelevantEvent, subscriptionIdFromEvent, parseCustomId } = require("./paypal-status");
 
 /**
@@ -68,8 +69,24 @@ async function handlePayPalWebhook(eventBody, {
   const previous = await ref.get();
   const prevStatus = previous.exists ? previous.get("status") : "none";
 
+  const saved = previous.exists ? previous.data() : {};
+  const paypalCurrent = saved.gateway === "paypal";
+  if (isStaleNotice({
+    previousStatus: prevStatus,
+    currentId: paypalCurrent ? saved.subscriptionId : null,
+    otherId: paypalCurrent ? null : saved.preapprovalId,
+    id: subscription.id,
+    newStatus
+  })) {
+    if (newStatus === "active") {
+      console.error("AllAIs: segunda suscripción activa, revisar a mano", { uid, subscription_id: String(subscription.id) });
+    }
+    return { ignored: true, reason: "intento_anterior" };
+  }
+
   await ref.set({
     uid,
+    preapprovalId: null,
     // Sacamos el email del subscriber si está disponible
     payerEmail: (subscription.subscriber?.email_address || "").toLowerCase() || null,
     plan: planId || null,

@@ -25,8 +25,9 @@ Este documento describe la integración de suscripciones mensuales con Mercado P
 
 | Ruta | Método | Qué hace |
 |---|---|---|
-| `/billing/subscribe` | POST | Crea la suscripción. Falla con 409 si ya hay una vigente. |
+| `/billing/subscribe` | POST | Crea la suscripción. Falla con 409 si ya hay una activa; un pago a medias se cierra y se empieza otro. |
 | `/billing/status` | GET | Estado, plan y si es de prueba. |
+| `/billing/status?sync=1` | GET | Igual que `/billing/status`, pero si hay un pago pendiente consulta antes su estado real en la pasarela. |
 | `/billing/change` | POST | Cambia el plan de una suscripción vigente. |
 | `/billing/cancel` | POST | Cancela la suscripción vigente. |
 | `/billing/webhook` | POST | Notificaciones de Mercado Pago. |

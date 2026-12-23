@@ -210,3 +210,22 @@ test("los días de cortesía no cuentan como días repetidos", async () => {
   assert.equal((await consumeUsage({ db, holder: CORREO, uid: UID, entitlement: d, now: dia, units: 4 })).ok, true);
   assert.equal(db.docs.get(`freeUsage/${CORREO}`).data.repeatDays, undefined);
 });
+
+test("la oferta de un plan aparece a la mitad de la cortesía y no después de agotarla", async () => {
+  const { consumeUsage } = require("../quota");
+  const db = new FakeFirestore();
+  const now = new Date("2026-12-23T18:00:00Z");
+  const vistas = [];
+  for (let i = 0; i < 13; i += 1) {
+    const entitlement = await applyFreeTier({
+      db, email: "a@b.mx", now, seed: async () => 0,
+      limits: { courtesyTotal: 12, dailyAfter: 20, repeatDays: 3 },
+      entitlement: { source: "free", daily: 20 }
+    });
+    const r = await consumeUsage({ db, holder: "a@b.mx", uid: "u", entitlement, now });
+    vistas.push(r.quota.free.offer);
+  }
+  assert.equal(vistas.indexOf(true), 5, "primera vez en la consulta 6");
+  assert.equal(vistas[11], true);
+  assert.equal(vistas[12], false);
+});

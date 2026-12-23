@@ -18,6 +18,7 @@ const { resolveTrialSchedule } = require("./trial-schedule");
 const { isConfigured: isPayPalConfigured, getOAuthToken: getPayPalToken, createSubscription: createPayPalSubscriptionRemote, getSubscription: getPayPalSubscriptionRemote, verifyWebhookSignature: verifyPayPalWebhookSignature } = require("./paypal");
 const { handlePayPalWebhook } = require("./paypal-webhook-handler");
 const { planIdFor, buildCustomId, parseCustomId } = require("./paypal-status");
+const { remoteState, preparePending } = require("./pending-checkout");
 const family = require("./family");
 const { isFamilyPlan } = require("./plans");
 
@@ -128,7 +129,7 @@ async function mercadoPago(path, options = {}) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     console.error("AllAIs Mercado Pago error", { path, status: response.status, message: data.message });
-    throw httpError(502, "Mercado Pago no pudo completar la solicitud. Inténtalo de nuevo.");
+    throw Object.assign(httpError(502, "Mercado Pago no pudo completar la solicitud. Inténtalo de nuevo."), { upstream: response.status });
   }
   return data;
 }
@@ -175,6 +176,52 @@ function internalStatus(mpStatus) {
   }
 }
 
+// Pasarelas reales para pending-checkout.js.
+const checkoutGateways = {
+  getPreapproval: async (id) => {
+    try {
+      return await mercadoPago(`/preapproval/${encodeURIComponent(id)}`);
+    } catch (error) {
+      if (error.upstream === 404) return null;
+      throw error;
+    }
+  },
+  cancelPreapproval: (id) => mercadoPago(`/preapproval/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify({ status: "cancelled" })
+  }),
+  getPayPal: (id) => getPayPalSubscriptionRemote(id),
+  cancelPayPal: (id) => require("./paypal").cancelPayPalSubscription(id)
+};
+
+// Una sola suscripción por cuenta. Un pago que se quedó a medias no estorba: se
+// cierra el intento anterior y se permite empezar otro.
+async function clearForCheckout(uid) {
+  const ref = db.collection("subscriptions").doc(uid);
+  const existing = await ref.get();
+  if (!existing.exists) return;
+  const data = existing.data();
+  if (data.status === "active") throw httpError(409, "Ya tienes una suscripción activa.");
+  if (data.status !== "pending" || isMock(data)) return;
+  const result = await preparePending(data, checkoutGateways);
+  if (result.action === "active") {
+    await ref.set({ ...result.patch, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    throw httpError(409, "Tu pago ya se había registrado: tu suscripción está activa. Recarga la página para usarla.");
+  }
+  if (result.action === "processing") {
+    throw httpError(409, "PayPal está activando tu suscripción. Espera unos minutos y recarga la página.");
+  }
+}
+
+// Correo de la cuenta de Mercado Pago con la que se va a pagar. Puede no ser el de
+// AllAIs: Mercado Pago rechaza las tarjetas si no coincide con el de la suscripción.
+function payerEmailFrom(request, user) {
+  const raw = String(request.body?.payerEmail || "").trim().toLowerCase();
+  if (!raw) return user.email;
+  if (raw.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) throw httpError(400, "Revisa el correo de tu cuenta de Mercado Pago.");
+  return raw;
+}
+
 async function createMercadoPagoSubscription(request) {
   const user = await verifyUser(request);
   if (!user) throw httpError(401, "Inicia sesión con tu correo verificado para suscribirte.");
@@ -195,11 +242,8 @@ async function createMercadoPagoSubscription(request) {
   if (schedule.error) throw httpError(schedule.error.status, schedule.error.message);
   const { startDate, trialType } = schedule;
 
-  // Una sola suscripción activa o pendiente por correo.
-  const existing = await db.collection("subscriptions").doc(user.uid).get();
-  if (existing.exists && ["active", "pending"].includes(existing.get("status"))) {
-    throw httpError(409, "Ya tienes una suscripción activa o pendiente.");
-  }
+  const requestedPayer = payerEmailFrom(request, user);
+  await clearForCheckout(user.uid);
 
   // Modo de prueba interno (BILLING_MOCK=true): activa la suscripción sin llamar a Mercado Pago.
   // Sirve para validar la interfaz y Firestore. Debe estar apagado (false o sin definir) en producción.
@@ -222,8 +266,9 @@ async function createMercadoPagoSubscription(request) {
   }
 
   // En sandbox, Mercado Pago solo acepta un usuario de prueba como comprador: MP_PAYER_EMAIL.
-  // En producción se deja vacío y se usa el correo real del usuario.
-  const payerEmail = process.env.MP_PAYER_EMAIL || user.email;
+  // En producción se deja vacío y se usa el correo que indicó la persona (por
+  // defecto, el de su cuenta de AllAIs).
+  const payerEmail = process.env.MP_PAYER_EMAIL || requestedPayer;
   // Diferenciamos el "reason" para que el usuario vea en MP y en su correo lo
   // que firmó realmente — una prueba gratis con cobro diferido o un plan con 3
   // días de prueba —, no un título genérico que después se confunda.
@@ -265,7 +310,12 @@ async function createMercadoPagoSubscription(request) {
     payerEmail,
     uid: user.uid,
     plan: plan.id,
+    // La pasarela se escribe siempre y se borra el id de la otra: si antes intentó
+    // con PayPal, cancelar o revalidar debe ir a Mercado Pago.
+    gateway: "mercado_pago",
     preapprovalId: String(preapproval.id),
+    subscriptionId: null,
+    lastVerifiedAt: null,
     status: "pending",
     mpStatus: preapproval.status || "pending",
     trialEndsAt: startDate,
@@ -333,8 +383,24 @@ async function subscriptionStatus(request) {
   if (isAdminEmail(user.email)) {
     return { status: "active", plan: "profesional_3", planLabel: "Administrador", admin: true, amount: 0, mock: false };
   }
-  const snapshot = await db.collection("subscriptions").doc(user.uid).get();
+  const ref = db.collection("subscriptions").doc(user.uid);
+  const snapshot = await ref.get();
   const data = snapshot.exists ? snapshot.data() : null;
+  // Al volver de la pasarela (?sync=1) se consulta el estado real, sin esperar al
+  // aviso (webhook), que puede tardar. Si falla, se muestra lo guardado.
+  let processing = false;
+  if (data?.status === "pending" && !isMock(data) && request.query?.sync === "1") {
+    try {
+      const { status, patch } = await remoteState(data, checkoutGateways);
+      processing = status === "processing";
+      if (patch) {
+        await ref.set({ ...patch, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        Object.assign(data, patch);
+      }
+    } catch (error) {
+      console.warn("AllAIs billing sync failed", { message: error?.message });
+    }
+  }
   // Sin suscripción propia vigente: ¿es miembro de un Plan Familiar?
   if (!data || !["active", "pending"].includes(data.status)) {
     const member = await familyMemberStatus(user);
@@ -346,6 +412,8 @@ async function subscriptionStatus(request) {
   return {
     family: isFamilyPlan(data.plan) ? family.ownerView(data) : null,
     status: data.status || "unknown",
+    // PayPal ya tiene la aprobación y falta que la active.
+    processing,
     plan: data.plan || null,
     planLabel: planDef ? planDef.label : null,
     amount: planDef ? planDef.amount : null,
@@ -440,6 +508,10 @@ async function changePlan(request) {
   await assertAvailable(plan.id);
 
   const { ref, data } = await liveSubscription(user);
+  // Un pago sin terminar no se "cambia": se vuelve a empezar en /subscribe.
+  if (data.status === "pending" && !isMock(data)) {
+    throw httpError(409, "Tu pago anterior no se completó. Recarga la página y elige tu plan de nuevo.");
+  }
   if (data.plan === plan.id) throw httpError(409, "Ya tienes ese plan.");
 
   if (isMock(data)) {
@@ -546,12 +618,6 @@ async function createPayPalSubscription(request) {
     throw httpError(503, `Este plan no está disponible en PayPal aún. Plan: ${planId}`);
   }
 
-  // Una sola suscripción activa o pendiente por uid.
-  const existing = await db.collection("subscriptions").doc(user.uid).get();
-  if (existing.exists && ["active", "pending"].includes(existing.get("status"))) {
-    throw httpError(409, "Ya tienes una suscripción activa o pendiente.");
-  }
-
   // Resuelve las fechas de prueba igual que MP: 3 días o hasta el cierre de la promo.
   const launchFreeTrial = Boolean(request.body?.launchFreeTrial);
   const schedule = resolveTrialSchedule({ launchFreeTrial, planId: plan.id, trialDays: TRIAL_DAYS });
@@ -559,6 +625,8 @@ async function createPayPalSubscription(request) {
   const { trialType } = schedule;
   // PayPal exige una fecha de inicio futura: sin prueba, arranca en 5 minutos.
   const startDate = schedule.startDate || new Date(Date.now() + 5 * 60 * 1000).toISOString();
+
+  await clearForCheckout(user.uid);
 
   // Crea la suscripción en PayPal.
   let subscriptionId, approvalUrl;
@@ -584,6 +652,8 @@ async function createPayPalSubscription(request) {
     plan: plan.id,
     subscriptionId: String(subscriptionId),
     gateway: "paypal",
+    preapprovalId: null,
+    lastVerifiedAt: null,
     status: "pending",
     paypalStatus: "APPROVAL_PENDING",
     trialEndsAt: startDate,

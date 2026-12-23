@@ -2816,6 +2816,12 @@ img {
   opacity: 0.9;
 }
 
+/* Oferta a mitad de la cortesía gratuita (maybeShowFreeOffer en app.js) */
+.free-offer-title { margin: 0; color: var(--ink); font: 600 15px/1.4 var(--font-ui); }
+.free-offer-terms { margin: 0; color: var(--ink-2); font: 13px/1.4 var(--font-ui); }
+.free-offer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.free-offer-later { padding: 8px 4px; border: 0; background: none; color: var(--ink-2); font: 13px var(--font-ui); text-decoration: underline; cursor: pointer; }
+
 /* Selector de modelo de video (MiniMax y OpenRouter) */
 .media-model-select { margin: 0; }
 .media-model-select[hidden] { display: none; }

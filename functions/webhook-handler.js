@@ -74,8 +74,26 @@ async function handleWebhook(request, {
   const newStatus = internalStatus(preapproval.status);
   const nowIso = now().toISOString();
 
+  const { isStaleNotice } = require("./pending-checkout");
+  const saved = previous.exists ? previous.data() : {};
+  const paypalCurrent = saved.gateway === "paypal";
+  if (isStaleNotice({
+    previousStatus: prevStatus,
+    currentId: paypalCurrent ? null : saved.preapprovalId,
+    otherId: paypalCurrent ? saved.subscriptionId : null,
+    id: preapproval.id,
+    newStatus
+  })) {
+    if (newStatus === "active") {
+      console.error("AllAIs: segunda suscripción activa, revisar a mano", { uid, preapproval_id: String(preapproval.id) });
+    }
+    return { ignored: true, reason: "intento_anterior" };
+  }
+
   await ref.set({
     uid,
+    gateway: "mercado_pago",
+    subscriptionId: null,
     payerEmail: String(preapproval.payer_email || "").toLowerCase(),
     plan: planId || null,
     preapprovalId: String(preapproval.id),

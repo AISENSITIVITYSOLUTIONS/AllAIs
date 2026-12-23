@@ -37,6 +37,12 @@ function limitsFromEnv(env = process.env) {
   };
 }
 
+// En qué consulta de cortesía se ofrece un plan por primera vez (a la mitad:
+// la 6 de 12). Así la oferta se ve antes de agotar lo gratuito.
+function offerAt(courtesyTotal) {
+  return Math.max(3, Math.round(Number(courtesyTotal || 0) / 2));
+}
+
 function lifetimeRef(db, email) {
   return db.collection(COLLECTION).doc(String(email).toLowerCase());
 }
@@ -143,6 +149,7 @@ async function setQuotaExhausted({ db, email, exhausted, by, now = new Date() })
 }
 
 module.exports = {
+  offerAt,
   COLLECTION,
   limitsFromEnv,
   lifetimeRef,

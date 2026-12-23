@@ -5,6 +5,8 @@
 // (2) un texto de evaluación del embudo visita → cortesía agotada → pago.
 // El texto se arma con reglas fijas a partir de los números, sin inventar datos.
 
+const { offerAt } = require("./free-tier");
+
 function pctChange(current, previous) {
   const cur = Number(current || 0);
   const prev = Number(previous || 0);
@@ -80,7 +82,7 @@ function buildEvaluation(input) {
       title: "Pocos llegan al muro de pago",
       text: `De ${fmt(freeAccounts)} cuentas gratuitas, ${fmt(courtesyExhausted)} (${fmtPct(exhaustedShare)}) han agotado las ${courtesyTotal} consultas de cortesía. ${exhaustedShare < 50 ? "La mayoría nunca ve la oferta de pago porque lo gratuito les alcanza: usan AllAIs de forma ocasional." : "Muchos sí ven la oferta de pago, así que el freno está después del muro."}`
     });
-    if (exhaustedShare < 50) actions.push(`Mostrar el plan Fundador antes de agotar la cortesía (por ejemplo, en la consulta ${Math.max(3, Math.round(courtesyTotal / 2))}) y con un beneficio concreto que lo gratuito no da.`);
+    if (exhaustedShare < 50) actions.push(`Mostrar el plan Fundador antes de agotar la cortesía (por ejemplo, en la consulta ${offerAt(courtesyTotal)}) y con un beneficio concreto que lo gratuito no da.`);
   } else if (perPerson && perPerson < courtesyTotal) {
     points.push({ tone: "warn", title: "Uso ligero", text: `En promedio cada persona hizo ${String(perPerson).replace(".", ",")} consultas en el periodo, menos que las ${courtesyTotal} de cortesía: la mayoría no necesita pagar para lo que usa.` });
   }

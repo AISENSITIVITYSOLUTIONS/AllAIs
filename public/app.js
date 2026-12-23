@@ -201,6 +201,13 @@ const translations = {
     quotaExhaustedFree: () => "Cuota agotada: ya usaste tus consultas gratis. Elige un plan para seguir usando AllAIs.",
     quotaUpgradeNext: (planName) => `Actualiza al Plan ${planName} para obtener más consultas al mes.`,
     quotaUpgradeBtn: "Ver planes",
+    offerProgress: (used, total) => `Llevas ${used} de tus ${total} consultas gratis.`,
+    offerFounder: "Con el Precio fundador generas 10 imágenes al mes, que la cuenta gratis no incluye, y tienes 300 consultas al mes (hasta 10 al día).",
+    offerFounderTerms: "3 días de prueba: hoy no se cobra nada. Después, $99 MXN al mes; cancelas cuando quieras.",
+    offerBasic: "Con el plan Esencial generas 15 imágenes y 30 s de video al mes, que la cuenta gratis no incluye, y tienes 300 consultas al mes.",
+    offerBasicTerms: "3 días de prueba: hoy no se cobra nada. Después, $199 MXN al mes; cancelas cuando quieras.",
+    offerTry: "Probar 3 días sin costo",
+    offerLater: "Ahora no",
     resetTomorrow: (time) => `mañana a las ${time}`,
     resetToday: (time) => `hoy a las ${time}`,
     showCode: "Mostrar código",
@@ -403,6 +410,13 @@ const translations = {
     quotaExhaustedFree: () => "Quota used up: you have used your free queries. Choose a plan to keep using AllAIs.",
     quotaUpgradeNext: (planName) => `Upgrade to the ${planName} Plan to get more queries per month.`,
     quotaUpgradeBtn: "View plans",
+    offerProgress: (used, total) => `You have used ${used} of your ${total} free queries.`,
+    offerFounder: "With the Founder price you can create 10 images a month, which the free account does not include, and you get 300 queries a month (up to 10 a day).",
+    offerFounderTerms: "3-day trial: nothing is charged today. Then $99 MXN a month; cancel anytime.",
+    offerBasic: "With the Esencial plan you can create 15 images and 30 s of video a month, which the free account does not include, and you get 300 queries a month.",
+    offerBasicTerms: "3-day trial: nothing is charged today. Then $199 MXN a month; cancel anytime.",
+    offerTry: "Try 3 days at no cost",
+    offerLater: "Not now",
     resetTomorrow: (time) => `tomorrow at ${time}`,
     resetToday: (time) => `today at ${time}`,
     showCode: "Show code",
@@ -605,6 +619,13 @@ const translations = {
     quotaExhaustedFree: () => "Quota épuisé : vous avez utilisé vos requêtes gratuites. Choisissez un forfait pour continuer à utiliser AllAIs.",
     quotaUpgradeNext: (planName) => `Passez au Plan ${planName} pour plus de requêtes par mois.`,
     quotaUpgradeBtn: "Voir les plans",
+    offerProgress: (used, total) => `Vous avez utilisé ${used} de vos ${total} requêtes gratuites.`,
+    offerFounder: "Avec le Prix fondateur, vous créez 10 images par mois, non incluses dans le compte gratuit, et vous avez 300 requêtes par mois (jusqu'à 10 par jour).",
+    offerFounderTerms: "3 jours d'essai : rien n'est prélevé aujourd'hui. Ensuite, 99 MXN par mois ; annulez quand vous voulez.",
+    offerBasic: "Avec le plan Esencial, vous créez 15 images et 30 s de vidéo par mois, non incluses dans le compte gratuit, et vous avez 300 requêtes par mois.",
+    offerBasicTerms: "3 jours d'essai : rien n'est prélevé aujourd'hui. Ensuite, 199 MXN par mois ; annulez quand vous voulez.",
+    offerTry: "Essayer 3 jours sans frais",
+    offerLater: "Pas maintenant",
     resetTomorrow: (time) => `demain à ${time}`,
     resetToday: (time) => `aujourd'hui à ${time}`,
     showCode: "Afficher le code",
@@ -1288,6 +1309,62 @@ function appendUpgradeOffer(responseContent, planId, isMonthly) {
   wrap.appendChild(text);
   wrap.appendChild(btn);
   responseContent.appendChild(wrap);
+}
+
+// Oferta a mitad de la cortesía (consulta 6 de 12): una tarjeta bajo la respuesta,
+// una sola vez por cuenta y sin interrumpir. quota.free lo calcula el servidor.
+async function maybeShowFreeOffer(responseContent, quota = state.quota) {
+  const free = quota?.free;
+  if (!responseContent || !free?.offer || state.authMode !== "email" || state.plan) return;
+  const key = `allais_free_offer:${state.email}`;
+  try {
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, "1");
+  } catch { return; }
+
+  // Precio fundador mientras siga abierto; después, el plan Esencial.
+  const promo = window.AllAIsPromo;
+  const seats = promo ? await promo.founder() : null;
+  const founder = Boolean(promo && promo.founderPhase() && Date.now() < promo.PROMO_ENDS_AT && (!seats || seats.open));
+  const plan = founder ? "lanzamiento" : "profesional_1";
+  const copy = translations[state.language];
+
+  const card = document.createElement("div");
+  card.className = "quota-upgrade-offer";
+  const line = (className, text) => {
+    const p = document.createElement("p");
+    p.className = className;
+    p.textContent = text;
+    return p;
+  };
+  const actions = document.createElement("div");
+  actions.className = "free-offer-actions";
+  const go = document.createElement("button");
+  go.type = "button";
+  go.className = "quota-upgrade-btn";
+  go.textContent = copy.offerTry;
+  go.addEventListener("click", () => {
+    trackEvent("free_offer_click", { plan });
+    if (window.AllAIsBilling?.subscribe) window.AllAIsBilling.subscribe(plan, go, founder ? { launchFreeTrial: true } : {});
+    else document.getElementById("billingOpen")?.click();
+  });
+  const later = document.createElement("button");
+  later.type = "button";
+  later.className = "free-offer-later";
+  later.textContent = copy.offerLater;
+  later.addEventListener("click", () => {
+    trackEvent("free_offer_dismissed", { plan });
+    card.remove();
+  });
+  actions.append(go, later);
+  card.append(
+    line("free-offer-title", copy.offerProgress(free.used, free.total)),
+    line("quota-upgrade-text", founder ? copy.offerFounder : copy.offerBasic),
+    line("free-offer-terms", founder ? copy.offerFounderTerms : copy.offerBasicTerms),
+    actions
+  );
+  responseContent.append(card);
+  trackEvent("free_offer_shown", { plan, used: free.used });
 }
 
 // Muro de pago obligatorio: una cuenta sin plan que agotó su cupo gratis (12 de
@@ -3021,6 +3098,7 @@ async function sendPrompt(event) {
     saveCurrentConversation();
     state.attachments = state.attachments.filter((item) => !attachmentsAtSend.some((sent) => sent.id === item.id));
     renderAttachmentList();
+    maybeShowFreeOffer(rendered?.responseContent, data.quota);
   } catch (error) {
     pendingMessage.remove();
     if (pendingPdfWindow && !pendingPdfWindow.closed) pendingPdfWindow.close();
@@ -3520,6 +3598,7 @@ async function init() {
 // cuota que el backend devuelve tras una comparación.
 window.AllAIsApp = {
   resizePrompt: () => resizePromptInput(),
+  showFreeOffer: (container, quota) => maybeShowFreeOffer(container, quota),
   setQuota: (quota) => {
     if (!quota) return;
     state.quota = quota;

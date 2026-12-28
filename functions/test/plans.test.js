@@ -41,20 +41,21 @@ test("un plan inexistente no se resuelve", () => {
   assert.deepEqual(canSubscribeTo("gratis_total"), { ok: false, reason: "invalid" });
 });
 
-test("el Precio fundador cierra por fecha el 31 de diciembre de 2026 a medianoche", () => {
-  assert.equal(promoEndsAtIso(), "2027-01-01T06:00:00.000Z");
+test("el Precio fundador cierra por fecha el 31 de enero de 2027 a medianoche", () => {
+  assert.equal(promoEndsAtIso(), "2027-02-01T06:00:00.000Z");
 
   const abierta = [
     "2026-11-30T06:00:01Z",          // 30 nov, 00:00 CDMX
     "2026-12-01T06:00:00Z",          // 1 dic, 00:00 CDMX: empieza el Precio fundador
-    "2027-01-01T05:59:59Z"           // 31 dic, 23:59 CDMX
+    "2027-01-01T06:00:00Z",          // 1 ene, 00:00 CDMX: la oferta sigue
+    "2027-02-01T05:59:59Z"           // 31 ene, 23:59 CDMX
   ];
   for (const iso of abierta) {
     assert.equal(isPromoOpen(new Date(iso)), true, `debería estar abierta en ${iso}`);
     assert.equal(canSubscribeTo("lanzamiento", new Date(iso)).ok, true, `debería poder contratarse en ${iso}`);
   }
 
-  const cerrada = ["2027-01-01T06:00:00Z", "2027-01-01T06:00:01Z", "2027-02-01T00:00:00Z"];
+  const cerrada = ["2027-02-01T06:00:00Z", "2027-02-01T06:00:01Z", "2027-03-01T00:00:00Z"];
   for (const iso of cerrada) {
     assert.equal(isPromoOpen(new Date(iso)), false, `debería estar cerrada en ${iso}`);
     assert.deepEqual(
@@ -70,7 +71,7 @@ test("el Precio fundador se agota a los 100 suscriptores activos", () => {
   assert.equal(FOUNDER_SEATS, 100);
   assert.deepEqual(
     founderStatus(37, dic),
-    { seats: 100, taken: 37, left: 63, open: true, founderPhase: true, endsAt: "2027-01-01T06:00:00.000Z" }
+    { seats: 100, taken: 37, left: 63, open: true, founderPhase: true, endsAt: "2027-02-01T06:00:00.000Z" }
   );
   assert.equal(founderStatus(0, new Date("2026-11-28T18:00:00Z")).founderPhase, false, "en noviembre sigue la prueba de lanzamiento");
 

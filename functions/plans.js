@@ -13,9 +13,9 @@ const TZ_OFFSET_HOURS = 6;
 const LAUNCH_TRIAL_ENDS_AT = Date.UTC(2026, 11, 1, TZ_OFFSET_HOURS, 0, 0);
 
 // Fase 2 — Precio fundador (desde el 1-dic-2026): el mismo plan de $99 queda abierto
-// para los primeros FOUNDER_SEATS suscriptores o hasta el 31-dic-2026, lo que ocurra
+// para los primeros FOUNDER_SEATS suscriptores o hasta el 31-ene-2027, lo que ocurra
 // primero. PROMO_ENDS_AT es ese cierre definitivo por fecha.
-const PROMO_ENDS_AT = Date.UTC(2027, 0, 1, TZ_OFFSET_HOURS, 0, 0);
+const PROMO_ENDS_AT = Date.UTC(2027, 1, 1, TZ_OFFSET_HOURS, 0, 0);
 const FOUNDER_SEATS = Math.max(1, Math.floor(Number(process.env.FOUNDER_SEATS || 100)));
 
 // monthly: consultas por ciclo de facturación. daily: tope adicional por día (null si no tiene).

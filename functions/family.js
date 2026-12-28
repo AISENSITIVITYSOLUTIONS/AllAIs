@@ -168,7 +168,7 @@ async function removeMember({ db, owner, email, now = new Date() }) {
 // Correo de invitación. Mejor esfuerzo: si falla, el miembro igual queda dado de alta.
 function inviteMail({ ownerEmail, to, site = "https://allais.nni.ai" }) {
   const link = `${site}/?utm_source=familia&utm_medium=email&utm_campaign=regala_ia_navidad`;
-  const subject = "🎁 Te regalaron AllAIs: inteligencia artificial para ti esta Navidad";
+  const subject = "🎁 Te regalaron AllAIs: inteligencia artificial para ti";
   const text = [
     "¡Hola!",
     "",
@@ -180,7 +180,7 @@ function inviteMail({ ownerEmail, to, site = "https://allais.nni.ai" }) {
     "",
     "Cada persona de la familia tiene su propia cuenta y sus propias consultas.",
     "",
-    "Felices fiestas,",
+    "Saludos,",
     "El equipo de AllAIs"
   ].join("\n");
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1d1b2f">
@@ -190,7 +190,7 @@ function inviteMail({ ownerEmail, to, site = "https://allais.nni.ai" }) {
 <p>Entra con este mismo correo (<b>${escapeHtml(to)}</b>) usando «Continuar con Google»:</p>
 <p><a href="${link}" style="display:inline-block;background:#5b47e0;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:bold">Abrir AllAIs</a></p>
 <p style="color:#6b6880;font-size:13px">Cada persona de la familia tiene su propia cuenta y sus propias consultas.</p>
-<p>Felices fiestas,<br>El equipo de AllAIs</p></div>`;
+<p>Saludos,<br>El equipo de AllAIs</p></div>`;
   return { subject, text, html };
 }
 

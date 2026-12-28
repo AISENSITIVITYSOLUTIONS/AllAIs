@@ -14,7 +14,7 @@ const { resolveTrialSchedule } = require("../trial-schedule");
 
 // Fechas de referencia relativas al cierre de la promo: 2026-12-01T06:00:00Z.
 const ANTES_DE_PROMO = new Date("2026-10-19T12:00:00Z"); // promo abierta
-const DESPUES_DE_PROMO = new Date("2027-01-02T00:00:00Z"); // promo cerrada
+const DESPUES_DE_PROMO = new Date("2027-02-02T00:00:00Z"); // promo cerrada
 const FASE_FUNDADOR = new Date("2026-12-05T18:00:00Z"); // Precio fundador abierto
 const PROMO_END_ISO = "2026-12-01T06:00:00.000Z";
 

@@ -109,7 +109,7 @@ async function createSubscription({
       }
     },
     application_context: {
-      brand_name: "AllAIs",
+      brand_name: "AllAIs by NNI",
       locale: "es-MX",
       user_action: "SUBSCRIBE_NOW",
       return_url: "https://allais.nni.ai/?subscribe=success",

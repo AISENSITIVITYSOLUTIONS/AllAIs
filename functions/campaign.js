@@ -82,20 +82,20 @@ function render(templateId, { unsubscribeUrl, left = null } = {}) {
   if (!template) throw Object.assign(new Error("Plantilla no válida."), { status: 400 });
   const paragraphs = template.paragraphs({ left });
   const url = link(templateId);
-  const footer = "Recibes este mensaje porque te registraste en AllAIs (allais.nni.ai), de AI Sensitivity Solutions, S.A.S. de C.V. Actualizamos nuestro aviso de privacidad el 28 de noviembre de 2026: allais.nni.ai/privacidad.html";
+  const footer = "Recibes este mensaje porque te registraste en AllAIs by NNI (allais.nni.ai), de AI Sensitivity Solutions, S.A.S. de C.V. Actualizamos nuestro aviso de privacidad el 28 de noviembre de 2026: allais.nni.ai/privacidad.html";
   const text = [
     "Hola:", "", ...paragraphs.flatMap((p) => [p, ""]),
     `${template.cta}: ${url}`, "",
-    "Aeleen Miranda", "AllAIs · NNI – Neural Network Initiative", "",
+    "Aeleen Miranda", "AllAIs by NNI – Neural Network Initiative", "",
     footer, `Si no deseas recibir más correos de AllAIs, date de baja aquí: ${unsubscribeUrl}`
   ].join("\n");
   const html = `<!doctype html><html lang="es"><body style="margin:0;background:#f3f5f9;font-family:Arial,Helvetica,sans-serif;color:#1c2536">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 12px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:10px">
-<tr><td style="padding:20px 26px 6px;font-size:18px;font-weight:bold;color:#0a1628">AllAIs</td></tr>
+<tr><td style="padding:20px 26px 6px;font-size:18px;font-weight:bold;color:#0a1628">AllAIs by NNI</td></tr>
 <tr><td style="padding:0 26px;font-size:15px;line-height:1.55"><p>Hola:</p>${paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}
 <p style="margin:22px 0"><a href="${url}" style="background:#0a1628;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:bold;display:inline-block">${escapeHtml(template.cta)}</a></p>
-<p>Aeleen Miranda<br>AllAIs · NNI – Neural Network Initiative</p></td></tr>
+<p>Aeleen Miranda<br>AllAIs by NNI – Neural Network Initiative</p></td></tr>
 <tr><td style="padding:14px 26px 20px;font-size:12px;line-height:1.5;color:#6b7689;border-top:1px solid #e6eaf0">${escapeHtml(footer)}<br>
 Si no deseas recibir más correos de AllAIs, <a href="${unsubscribeUrl}" style="color:#6b7689">date de baja aquí</a>.</td></tr>
 </table></td></tr></table></body></html>`;
@@ -167,7 +167,7 @@ async function runCampaign({ db, templateId, dryRun = true, limit = 50, testTo =
   if (outOfWindow && !dryRun) {
     throw Object.assign(new Error("Esta plantilla está fuera de su fecha de envío."), { status: 409 });
   }
-  const from = env.MAIL_FROM || (env.SMTP_USER ? `AllAIs <${env.SMTP_USER}>` : "");
+  const from = env.MAIL_FROM || (env.SMTP_USER ? `AllAIs by NNI <${env.SMTP_USER}>` : "");
   const needTransport = Boolean(testTo) || !dryRun;
   if (needTransport && !transport && !isConfigured(env)) {
     throw Object.assign(new Error("Falta configurar el correo saliente (SMTP_HOST, SMTP_USER, SMTP_PASS)."), { status: 503 });
@@ -241,8 +241,8 @@ function unsubscribePage(done) {
   const message = done
     ? "Listo. No recibirás más correos de AllAIs."
     : "No encontramos ese enlace de baja. Escríbenos a fdealbam@nni.ai y te damos de baja.";
-  return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>AllAIs · Baja de correos</title>
-<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#0a1628;color:#e6eefa;font-family:system-ui,Arial,sans-serif"><main style="max-width:420px;padding:24px;text-align:center"><h1 style="font-size:20px">AllAIs</h1><p>${message}</p><p><a href="${SITE}" style="color:#93c5fd">Volver a AllAIs</a></p></main></body></html>`;
+  return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>AllAIs by NNI · Baja de correos</title>
+<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#0a1628;color:#e6eefa;font-family:system-ui,Arial,sans-serif"><main style="max-width:420px;padding:24px;text-align:center"><h1 style="font-size:20px">AllAIs by NNI</h1><p>${message}</p><p><a href="${SITE}" style="color:#93c5fd">Volver a AllAIs</a></p></main></body></html>`;
 }
 
 module.exports = { isFatalSmtpError, TEMPLATES, COLLECTION, mailingId, isConfigured, transportFromEnv, render, selectRecipients, runCampaign, unsubscribe, unsubscribePage, unsubscribeUrl };

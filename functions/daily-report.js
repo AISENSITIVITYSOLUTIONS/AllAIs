@@ -388,7 +388,7 @@ function render(report, marketing = null) {
   };
   const html = `<!doctype html><html><body style="margin:0;background:#f5f4fa;font-family:Arial,Helvetica,sans-serif;color:#1a1a2e">
 <div style="max-width:620px;margin:0 auto;padding:24px">
-<h1 style="font-size:20px;margin:0 0 4px">Reporte diario de AllAIs</h1>
+<h1 style="font-size:20px;margin:0 0 4px">Reporte diario de AllAIs by NNI</h1>
 <p style="margin:0 0 20px;color:#555">${escapeHtml(report.day)} · ${escapeHtml(SITE.replace("https://", ""))}</p>
 ${sections.map((s) => `<div style="background:#fff;border-radius:10px;padding:16px 18px;margin-bottom:14px">
 <h2 style="font-size:15px;margin:0 0 8px;color:#5b2bd6">${escapeHtml(s.title)}</h2>
@@ -427,7 +427,7 @@ async function sendDailyReport({ db, env = process.env, now = new Date(), transp
   const [report, marketing] = await Promise.all([collect(db, { now, env }), collectMarketing({ env, fetchImpl, now, db })]);
   const mail = render(report, marketing);
   const mailer = transport || transportFromEnv(env);
-  const from = env.MAIL_FROM || `AllAIs <${env.SMTP_USER}>`;
+  const from = env.MAIL_FROM || `AllAIs by NNI <${env.SMTP_USER}>`;
   const list = to ? [to] : recipients(env);
   await mailer.sendMail({ from, to: list.join(", "), subject: mail.subject, text: mail.text, html: mail.html });
   if (typeof mailer.close === "function") mailer.close();

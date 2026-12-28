@@ -172,7 +172,7 @@ function inviteMail({ ownerEmail, to, site = "https://allais.nni.ai" }) {
   const text = [
     "¡Hola!",
     "",
-    `${ownerEmail} te incluyó en su Plan Familiar de AllAIs.`,
+    `${ownerEmail} te incluyó en su Plan Familiar de AllAIs by NNI.`,
     "Ya tienes acceso a ChatGPT, Claude, Gemini y más modelos en un solo lugar, sin pagar nada.",
     "",
     `Entra con este mismo correo (${to}) usando «Continuar con Google»:`,
@@ -181,16 +181,16 @@ function inviteMail({ ownerEmail, to, site = "https://allais.nni.ai" }) {
     "Cada persona de la familia tiene su propia cuenta y sus propias consultas.",
     "",
     "Saludos,",
-    "El equipo de AllAIs"
+    "El equipo de AllAIs by NNI"
   ].join("\n");
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1d1b2f">
 <h2 style="color:#5b47e0">🎁 Te regalaron AllAIs</h2>
-<p><b>${escapeHtml(ownerEmail)}</b> te incluyó en su <b>Plan Familiar</b> de AllAIs.</p>
+<p><b>${escapeHtml(ownerEmail)}</b> te incluyó en su <b>Plan Familiar</b> de AllAIs by NNI.</p>
 <p>Ya tienes acceso a ChatGPT, Claude, Gemini y más modelos de inteligencia artificial en un solo lugar, sin pagar nada.</p>
 <p>Entra con este mismo correo (<b>${escapeHtml(to)}</b>) usando «Continuar con Google»:</p>
 <p><a href="${link}" style="display:inline-block;background:#5b47e0;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:bold">Abrir AllAIs</a></p>
 <p style="color:#6b6880;font-size:13px">Cada persona de la familia tiene su propia cuenta y sus propias consultas.</p>
-<p>Saludos,<br>El equipo de AllAIs</p></div>`;
+<p>Saludos,<br>El equipo de AllAIs by NNI</p></div>`;
   return { subject, text, html };
 }
 
@@ -206,7 +206,7 @@ async function sendInvite({ ownerEmail, to, env = process.env, transport = null 
     secure: Number(env.SMTP_PORT || 465) === 465,
     auth: { user: env.SMTP_USER, pass: env.SMTP_PASS }
   });
-  const from = env.MAIL_FROM || `AllAIs <${env.SMTP_USER}>`;
+  const from = env.MAIL_FROM || `AllAIs by NNI <${env.SMTP_USER}>`;
   const mail = inviteMail({ ownerEmail, to });
   await mailer.sendMail({ from, to, replyTo: ownerEmail, subject: mail.subject, text: mail.text, html: mail.html });
   return { sent: true };

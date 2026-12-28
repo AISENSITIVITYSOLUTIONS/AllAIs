@@ -336,6 +336,18 @@ img {
   max-width: 100%;
 }
 
+/* Firma de la casa: acompaña al logotipo sin competir con él. */
+.brand-by {
+  align-self: flex-end;
+  color: #b9b3e6;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  line-height: 1;
+  white-space: nowrap;
+  padding-bottom: 3px;
+}
+
 .brand-mark {
   display: grid;
   place-items: center;

@@ -138,4 +138,5 @@ test("con casi todos los lugares libres no se muestra el conteo", () => {
   assert.match(render("fundador_quedan", { unsubscribeUrl: "x", left: 100 }).text, /Son solo 100 lugares\./);
   assert.doesNotMatch(render("fundador_quedan", { unsubscribeUrl: "x", left: 95 }).text, /Quedan/);
   assert.match(render("fundador_quedan", { unsubscribeUrl: "x", left: 90 }).text, /Quedan 90 lugares de 100\./);
+  assert.match(render("fundador_quedan", { unsubscribeUrl: "x", left: 100 }).text, /cierra el 31 de diciembre de 2026/);
 });

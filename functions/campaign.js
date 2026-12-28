@@ -70,6 +70,7 @@ const TEMPLATES = {
     cta: "Tomar mi lugar",
     paragraphs: ({ left }) => [
       `${seatsLine(left)} Después, el plan más económico de AllAIs será de $199 MXN al mes.`,
+      "La oferta cierra el 31 de diciembre de 2026 o al ocuparse los lugares, lo que ocurra primero.",
       "Con el Precio fundador pagas $99 MXN al mes por usar ChatGPT, Claude, Gemini y DeepSeek en un solo lugar y comparar sus respuestas antes de decidir.",
       "Tienes 3 días de prueba: registras tu tarjeta, no se cobra nada hoy y cancelas cuando quieras."
     ]

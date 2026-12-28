@@ -4,7 +4,7 @@
  * 1) Cuenta regresiva: barra compacta fija arriba. Dos fases, con las mismas fechas
  *    que functions/plans.js:
  *      - Lanzamiento, hasta el 30-nov-2026 23:59 CDMX (2026-12-01T06:00Z).
- *      - Precio fundador, del 1 al 31-dic-2026: $99 al mes para los primeros 100
+ *      - Precio fundador, del 1-dic-2026 al 31-ene-2027: $99 al mes para los primeros 100
  *        suscriptores. Los lugares libres salen de GET /billing/founder; si se
  *        agotan, la barra y la tarjeta del plan se ocultan.
  *    Al vencer desaparece sola. Se puede cerrar por sesión.
@@ -21,7 +21,8 @@
   // ── Configuración ──────────────────────────────────────────────────────────
   const META_PIXEL_ID = "1193970816623468"; // Conjunto de datos "AllAIs" · portafolio AI Sensitivity Solutions
   const LAUNCH_TRIAL_ENDS_AT = Date.UTC(2026, 11, 1, 6, 0, 0);
-  const PROMO_ENDS_AT = Date.UTC(2027, 0, 1, 6, 0, 0);
+  const PROMO_ENDS_AT = Date.UTC(2027, 1, 1, 6, 0, 0);
+  const CHRISTMAS_ENDS_AT = Date.UTC(2027, 0, 7, 6, 0, 0);
   const founderPhase = () => Date.now() >= LAUNCH_TRIAL_ENDS_AT;
   // Lugares de Precio fundador: una sola consulta por página, compartida con billing.js.
   let founderRequest = null;
@@ -112,15 +113,25 @@
     const set = (sel, html) => { const n = card.querySelector(sel); if (n) n.innerHTML = html; };
     set("[data-founder-badge]", "Precio fundador");
     set("[data-founder-tagline]", "El precio más bajo de AllAIs, reservado a los primeros 100 suscriptores.");
-    set("[data-founder-note]", "<strong>Precio fundador</strong> (Esencial: $199) · primeros 100 suscriptores o hasta el 31 de diciembre de 2026 · 3 días gratis · se renueva automáticamente");
+    set("[data-founder-note]", "<strong>Precio fundador</strong> (Esencial: $199) · primeros 100 suscriptores o hasta el 31 de enero de 2027 · 3 días gratis · se renueva automáticamente");
     founder().then((d) => {
       if (!d) return;
       if (!d.open) { card.hidden = true; return; }
-      set("[data-founder-note]", `<strong>Precio fundador</strong> (Esencial: $199) · <strong>${seatsText(d.left)} de ${d.seats}</strong> · hasta el 31 de diciembre de 2026 · 3 días gratis · se renueva automáticamente`);
+      set("[data-founder-note]", `<strong>Precio fundador</strong> (Esencial: $199) · <strong>${seatsText(d.left)} de ${d.seats}</strong> · hasta el 31 de enero de 2027 · 3 días gratis · se renueva automáticamente`);
     });
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", patchPricingCard);
-  else patchPricingCard();
+  // El texto fijo del HTML es el neutro; el de temporada se pone aquí por fecha
+  // (mismas fechas que CHRISTMAS_ENDS_AT y PROMO_ENDS_AT en billing.js).
+  function patchFamilyBadge() {
+    const badge = document.querySelector("[data-family-badge]");
+    if (!badge) return;
+    if (Date.now() < CHRISTMAS_ENDS_AT) badge.textContent = "🎄 Regala IA esta Navidad";
+    else if (Date.now() < PROMO_ENDS_AT) badge.textContent = "🎁 Regala IA en enero";
+  }
+
+  function patchPricing() { patchPricingCard(); patchFamilyBadge(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", patchPricing);
+  else patchPricing();
 
   // ── Cuenta regresiva ───────────────────────────────────────────────────────
   if (Date.now() >= PROMO_ENDS_AT) return;

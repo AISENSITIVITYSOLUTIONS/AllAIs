@@ -64,9 +64,9 @@ const PLANS = [
 // backend (functions/plans.js), con la misma fecha. Si alguien edita esta línea
 // en su navegador, el servidor rechaza el plan igual.
 // Dos fases: prueba de lanzamiento (noviembre, cobro diferido al 1-dic) y Precio
-// fundador (del 1 al 31-dic: $99 al mes para los primeros 100 suscriptores).
+// fundador (del 1-dic al 31-ene: $99 al mes para los primeros 100 suscriptores).
 const LAUNCH_TRIAL_ENDS_AT = Date.UTC(2026, 11, 1, 6, 0, 0);
-const PROMO_ENDS_AT = Date.UTC(2027, 0, 1, 6, 0, 0);
+const PROMO_ENDS_AT = Date.UTC(2027, 1, 1, 6, 0, 0);
 const founderPhase = () => Date.now() >= LAUNCH_TRIAL_ENDS_AT;
 // Se enciende cuando el servidor informa que ya no quedan lugares de Precio fundador.
 let founderSoldOut = false;
@@ -77,12 +77,13 @@ const LAUNCH = {
   name: "Lanzamiento",
   price: 99,
   note: "300 consultas al mes, 10 al día · 10 imágenes al mes.",
-  deadline: "Precio fundador: $99 al mes para los primeros 100 suscriptores, a más tardar el 31 de diciembre de 2026."
+  deadline: "Precio fundador: $99 al mes para los primeros 100 suscriptores, a más tardar el 31 de enero de 2027."
 };
 
 // Plan Familiar («Regala IA esta Navidad»): una suscripción para hasta 5 personas,
 // cada una con su cuenta y su propio cupo. Se cobra desde el primer mes (sin prueba).
-// El listón navideño se muestra hasta el Día de Reyes; el plan sigue después.
+// El listón navideño se muestra hasta el Día de Reyes y el de enero hasta el cierre
+// de la promoción; el plan sigue después al mismo precio.
 const FAMILY = {
   id: "familiar",
   name: "Familiar",
@@ -92,6 +93,7 @@ const FAMILY = {
 };
 const CHRISTMAS_ENDS_AT = Date.UTC(2027, 0, 7, 6, 0, 0);
 const christmasOn = () => Date.now() < CHRISTMAS_ENDS_AT;
+const familySeasonOn = () => Date.now() < PROMO_ENDS_AT;
 
 const ALL_PLANS = [...PLANS, LAUNCH, FAMILY];
 const PLAN_NAME = Object.fromEntries(ALL_PLANS.map((plan) => [plan.id, plan.name]));
@@ -922,9 +924,10 @@ function planCard(plan) {
 }
 
 function familyCard() {
-  const xmas = christmasOn();
-  const card = node("article", { class: "billing-card billing-card--family" + (xmas ? " is-featured" : ""), "data-plan": FAMILY.id });
-  card.append(node("p", { class: "billing-ribbon billing-ribbon--family" }, xmas ? "🎄 Regala IA esta Navidad" : "👨‍👩‍👧‍👦 Para toda la familia"));
+  const season = familySeasonOn();
+  const ribbon = christmasOn() ? "🎄 Regala IA esta Navidad" : season ? "🎁 Regala IA en enero" : "👨‍👩‍👧‍👦 Para toda la familia";
+  const card = node("article", { class: "billing-card billing-card--family" + (season ? " is-featured" : ""), "data-plan": FAMILY.id });
+  card.append(node("p", { class: "billing-ribbon billing-ribbon--family" }, ribbon));
 
   const top = node("div", { class: "billing-card-top" });
   const heading = node("div", {});
@@ -951,7 +954,7 @@ function familyCard() {
   const note = node("p", { class: "billing-launch-deadline" });
   note.innerHTML = "Se cobra desde el primer mes, <b>sin periodo de prueba</b>. Cancelas cuando quieras y no se vuelve a cobrar.";
 
-  const choose = node("button", { type: "button", class: "billing-choose", "data-choose": FAMILY.id }, xmas ? "Regalar el Plan Familiar" : "Elegir Familiar");
+  const choose = node("button", { type: "button", class: "billing-choose", "data-choose": FAMILY.id }, season ? "Regalar el Plan Familiar" : "Elegir Familiar");
   choose.addEventListener("click", () => choosePlan(FAMILY.id, choose));
 
   card.append(top, price, per, list, note, choose);
@@ -1057,7 +1060,7 @@ function launchCard() {
 
   const deadline = node("p", { class: "billing-launch-deadline" });
   deadline.innerHTML = founder
-    ? `<b data-founder-seats>Primeros 100 suscriptores</b> o hasta el 31 de diciembre de 2026. 3 días gratis: registras tu tarjeta y cancelas antes sin ningún cargo.`
+    ? `<b data-founder-seats>Primeros 100 suscriptores</b> o hasta el 31 de enero de 2027. 3 días gratis: registras tu tarjeta y cancelas antes sin ningún cargo.`
     : `Registras tu tarjeta ahora y <b>no se cobra nada hasta el 1 de diciembre de 2026</b>. Cancela antes sin ningún cargo.`;
   if (founder) {
     // Lugares libres reales (GET /billing/founder, vía promo.js). Sin lugares, el plan se oculta.

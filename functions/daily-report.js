@@ -94,14 +94,18 @@ function summarize({ visits = [], visitors = [], usage = [], subscriptions = [],
   const byStatus = {};
   const activeByPlan = {};
   const newSubs = [];
+  // "pending" = pulsó pagar y no terminó el checkout: es un intento, no una suscripción.
+  const unfinished = [];
   for (const s of subscriptions) {
     if (excluded(s.email)) continue;
     const status = s.status || "sin estado";
     byStatus[status] = (byStatus[status] || 0) + 1;
     if (status === "active") activeByPlan[s.plan || "?"] = (activeByPlan[s.plan || "?"] || 0) + 1;
     const created = toDate(s.createdAt) || toDate(s.updatedAt);
-    if (created && created >= start && created < end && ["active", "pending", "authorized"].includes(status)) {
-      newSubs.push({ email: s.email || "", plan: s.plan || "", status });
+    if (created && created >= start && created < end) {
+      const entry = { email: s.email || "", plan: s.plan || "", status };
+      if (status === "active" || status === "authorized") newSubs.push(entry);
+      else if (status === "pending") unfinished.push(entry);
     }
   }
   const founder = founderStatus(activeByPlan.lanzamiento || 0);
@@ -114,6 +118,7 @@ function summarize({ visits = [], visitors = [], usage = [], subscriptions = [],
       newAccounts,
       queries,
       newSubscriptions: newSubs,
+      unfinishedCheckouts: unfinished,
       countries: sortDesc(countries).slice(0, 8),
       methods: sortDesc(methods)
     },
@@ -338,8 +343,10 @@ function render(report, marketing = null) {
     { kind: "row", label: "Cuentas nuevas", value: num(t.newAccounts.length) },
     ...t.newAccounts.slice(0, 15).map((a) => ({ kind: "sub", text: `${a.email}${a.city || a.country ? ` · ${[a.city, a.country].filter(Boolean).join(", ")}` : ""}` })),
     { kind: "row", label: "Consultas a los modelos", value: num(t.queries) },
-    { kind: "row", label: "Suscripciones nuevas", value: num(t.newSubscriptions.length) },
-    ...t.newSubscriptions.map((s) => ({ kind: "sub", text: `${s.email} · ${s.plan} · ${s.status}` })),
+    { kind: "row", label: "Suscripciones nuevas (pagadas o en prueba)", value: num(t.newSubscriptions.length) },
+    ...t.newSubscriptions.map((s) => ({ kind: "sub", text: `${s.email} · ${s.plan}` })),
+    { kind: "row", label: "Intentos de pago sin terminar", value: num(t.unfinishedCheckouts.length) },
+    ...t.unfinishedCheckouts.map((s) => ({ kind: "sub", text: `${s.email} · ${s.plan}` })),
     ...(t.countries.length ? [{ kind: "row", label: "Países", value: t.countries.map(([c, n]) => `${c} ${n}`).join(", ") }] : []),
     ...(t.methods.length ? [{ kind: "row", label: "Acceso", value: t.methods.map(([m, n]) => `${m} ${n}`).join(", ") }] : [])
   ] });

@@ -62,6 +62,17 @@ test("resume el día sin contar las cuentas del dueño", () => {
   assert.deepEqual(r.last7.map(([d]) => d), ["2026-12-08", "2026-12-10", "2026-12-11"]);
 });
 
+test("un pago pendiente cuenta como intento sin terminar, no como suscripción nueva", () => {
+  const d = datos();
+  d.subscriptions.push({ email: "eva@example.com", plan: "lanzamiento", status: "pending", createdAt: new Date("2026-12-10T19:00:00Z") });
+  const r = summarize(d, { ...previousDayWindow(NOW), env: {} });
+  assert.deepEqual(r.today.newSubscriptions.map((s) => s.email), ["ana@example.com"]);
+  assert.deepEqual(r.today.unfinishedCheckouts.map((s) => s.email), ["eva@example.com"]);
+  const mail = render(r);
+  assert.match(mail.text, /Suscripciones nuevas \(pagadas o en prueba\): 1\n\s+- ana@example\.com · lanzamiento\n/);
+  assert.match(mail.text, /Intentos de pago sin terminar: 1\n\s+- eva@example\.com · lanzamiento\n/);
+});
+
 function fakeFetch(routes) {
   const calls = [];
   const fn = async (url) => {

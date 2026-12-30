@@ -2,7 +2,7 @@
 
 La función `dailyReport` (Cloud Scheduler, 8:00 hora de Ciudad de México) envía cada mañana un correo con:
 
-- **Ayer:** visitas, personas distintas con sesión, cuentas nuevas (con ciudad), consultas a los modelos, suscripciones nuevas, países y método de acceso.
+- **Ayer:** visitas, personas distintas con sesión, cuentas nuevas (con ciudad), consultas a los modelos, suscripciones nuevas (pagadas o en prueba), intentos de pago sin terminar, países y método de acceso.
 - **Conteo general:** visitas acumuladas, cuentas registradas, suscripciones activas por plan y por estado, lugares de Precio fundador, visitas de los últimos 7 días.
 - **Pauta:** Meta Ads, Google Ads y LinkedIn Ads (gasto, impresiones y clics de ayer y del mes en curso, por campaña).
 - **Redes:** posts de Facebook e Instagram de los últimos 7 días con me gusta, comentarios y los comentarios más recientes.

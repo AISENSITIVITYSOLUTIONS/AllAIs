@@ -74,7 +74,7 @@ async function handlePayPalWebhook(eventBody, {
   if (isStaleNotice({
     previousStatus: prevStatus,
     currentId: paypalCurrent ? saved.subscriptionId : null,
-    otherId: paypalCurrent ? null : saved.preapprovalId,
+    otherId: paypalCurrent ? null : (saved.gateway === "pago_unico" ? saved.orderId : saved.preapprovalId),
     id: subscription.id,
     newStatus
   })) {

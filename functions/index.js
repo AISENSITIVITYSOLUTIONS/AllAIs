@@ -1792,3 +1792,16 @@ exports.dailyReport = onSchedule({
   const result = await dailyReport.sendDailyReport({ db });
   console.log("AllAIs daily report", result);
 });
+
+// Seguimiento de pagos: confirma pagos únicos pendientes, escribe a quien no terminó y
+// recuerda renovar (functions/payment-followup.js). Deploy: --only "functions:paymentFollowUp".
+exports.paymentFollowUp = onSchedule({
+  schedule: "every 10 minutes",
+  timeZone: "America/Mexico_City",
+  region: "us-central1",
+  timeoutSeconds: 300,
+  maxInstances: 1,
+  secrets: ["MERCADOPAGO_ACCESS_TOKEN", "PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET"]
+}, async () => {
+  console.log("AllAIs payment follow-up", await require("./billing").runPaymentFollowUps());
+});

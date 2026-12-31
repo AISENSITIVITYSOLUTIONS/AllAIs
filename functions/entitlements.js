@@ -10,6 +10,7 @@
 
 const { getPlan, cycleFor } = require("./plans");
 const { membershipFor, coversMember } = require("./family");
+const { isOneTime, effectiveStatus } = require("./one-time");
 
 const REVALIDATE_AFTER_MS = 6 * 60 * 60 * 1000;
 
@@ -96,7 +97,8 @@ async function readSubscription({ db, uid, verifyPreapproval, now, revalidateAft
   if (!snapshot.exists) return null;
 
   const data = snapshot.data() || {};
-  let status = String(data.status || "unknown");
+  // Un pago único deja de dar acceso al llegar accessUntil, sin esperar a ninguna tarea.
+  let status = String(effectiveStatus(data, now));
 
   // Revalidación contra Mercado Pago cuando el registro está viejo.
   // Si Mercado Pago no responde, se conserva el estado conocido: una caída suya
@@ -126,7 +128,12 @@ function planEntitlement(data, status, now, source = "subscription", extra = {})
   // El ciclo se ancla a la fecha de alta del cobro. Si falta, se usa la última
   // actualización: es preferible una ventana aproximada a quedarse sin cuota.
   const anchor = toIso(data.trialEndsAt) || toIso(data.cycleAnchorAt) || toIso(data.updatedAt);
-  const cycle = anchor ? cycleFor(anchor, now) : null;
+  // Pago único: el último día es de cortesía para completar el mes y sigue en el
+  // ciclo pagado; sin esto abriría un cupo mensual nuevo por unas horas.
+  const at = isOneTime(data) && data.accessUntil
+    ? new Date(Math.min(now.getTime(), new Date(data.accessUntil).getTime() - 25 * 60 * 60 * 1000))
+    : now;
+  const cycle = anchor ? cycleFor(anchor, at) : null;
   return {
     source,
     reason: null,

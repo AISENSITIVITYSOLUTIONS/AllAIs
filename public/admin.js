@@ -7,9 +7,9 @@ let lastCodes = [];
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" }) : "—");
 const fmtDay = (key) => new Date(`${key}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short" });
 
-async function api(path, options = {}) {
+async function api(path, options = {}, base = "/api") {
   const token = await window.AllAIsAuth.idToken();
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(`${base}${path}`, {
     ...options,
     headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...(options.headers || {}) }
   });
@@ -236,6 +236,7 @@ async function load() {
   renderBars($("#topUsers"), data.topUsers, (k) => (k.startsWith("code:") ? `Código ${k.slice(5)}` : k));
   renderCodes(data.codes);
   renderRecent(data.recent);
+  loadOneTime().catch((error) => { $("#otMsg").textContent = error.message; });
   loadQuotaExhausted().catch((error) => { $("#qxMsg").textContent = error.message; });
 }
 
@@ -350,6 +351,89 @@ $("#mailForm").addEventListener("click", async (event) => {
   } finally {
     button.disabled = false;
   }
+});
+
+// ---------- Pagos únicos y transferencias ----------
+const PLAN_LABELS = { lanzamiento: "Lanzamiento", profesional_1: "Esencial", profesional_2: "Profesional", profesional_3: "Avanzado", familiar: "Familiar" };
+const OT_STATUS = { pending: "Pendiente", approved: "Activo", review: "Revisar", refunded: "Retirado", cancelled: "Descartado", expired: "Vencido" };
+const OT_RESULT = {
+  activated: "Acceso activado.", extended: "Meses agregados al acceso que ya tenía.", already: "Esa referencia ya se había atendido.",
+  review: "No se activó: la persona ya tiene otro plan activo.", rejected: "Transferencia descartada.", revoked: "Acceso retirado."
+};
+const billing = (path, body) => api(`/admin/${path}`, body ? { method: "POST", body: JSON.stringify(body) } : {}, "/billing");
+
+async function oneTimeAction(path, body) {
+  const msg = $("#otMsg");
+  msg.textContent = "Un momento…";
+  try {
+    const { result } = await billing(path, body);
+    await loadOneTime();
+    msg.textContent = OT_RESULT[result] || "Listo.";
+    return true;
+  } catch (error) {
+    msg.textContent = error.message;
+    return false;
+  }
+}
+
+// Mueve dinero o accesos: pide un segundo clic.
+function confirmButton(label, className, run) {
+  const button = el("button", label, className);
+  button.type = "button";
+  button.addEventListener("click", async () => {
+    if (button.dataset.armed !== "1") {
+      button.dataset.armed = "1";
+      button.textContent = "¿Seguro?";
+      setTimeout(() => { button.dataset.armed = ""; button.textContent = label; }, 4000);
+      return;
+    }
+    button.disabled = true;
+    await run();
+    button.disabled = false;
+  });
+  return button;
+}
+
+async function loadOneTime() {
+  const { orders, transferReady } = await billing("orders");
+  const waiting = orders.filter((o) => o.method === "transferencia" && o.status === "pending").length;
+  $("#otTotal").textContent = `· ${waiting} ${waiting === 1 ? "transferencia" : "transferencias"} por confirmar${transferReady ? "" : " · falta configurar la CLABE"}`;
+  const body = $("#otRows");
+  body.replaceChildren();
+  if (!orders.length) {
+    const tr = el("tr");
+    const td = el("td", "Aún no hay pagos únicos.", "empty");
+    td.colSpan = 8;
+    tr.append(td);
+    body.append(tr);
+    return;
+  }
+  for (const o of orders) {
+    const tr = el("tr");
+    const status = el("td");
+    const text = o.status === "pending" && o.voucher ? "Ficha generada" : OT_STATUS[o.status] || o.status;
+    status.append(el("span", text, `pill ${o.status === "approved" ? "on" : "off"}`));
+    if (o.reviewReason) status.title = o.reviewReason;
+    const actions = el("td");
+    if (o.method === "transferencia" && ["pending", "expired", "cancelled"].includes(o.status)) actions.append(confirmButton("Activar", "btn primary", () => oneTimeAction("activate", { orderId: o.id })), " ");
+    if (o.method === "transferencia" && o.status === "pending") actions.append(confirmButton("Descartar", "btn", () => oneTimeAction("reject", { orderId: o.id })));
+    if (o.status === "approved") actions.append(confirmButton("Retirar acceso", "btn", () => oneTimeAction("reject", { orderId: o.id })));
+    tr.append(
+      el("td", o.id), el("td", o.email), el("td", `${PLAN_LABELS[o.plan] || o.plan} · ${o.months} ${o.months === 1 ? "mes" : "meses"}`),
+      el("td", `$${fmtNum(o.amount)}`, "num"), el("td", o.method === "transferencia" ? "Transferencia" : "Mercado Pago"),
+      status, el("td", fmtDate(o.paidAt || o.createdAt)), actions
+    );
+    body.append(tr);
+  }
+}
+
+$("#otForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button");
+  button.disabled = true;
+  if (await oneTimeAction("activate", { email: form.email.value, plan: form.plan.value, months: Number(form.months.value) })) form.email.value = "";
+  button.disabled = false;
 });
 
 enter();

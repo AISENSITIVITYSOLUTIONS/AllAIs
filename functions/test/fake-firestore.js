@@ -54,6 +54,18 @@ class FakeCollection {
   doc(id) {
     return new FakeDocRef(this.store, `${this.name}/${id}`);
   }
+  // Consulta mínima: igualdad en un campo (lo único que usan las tareas periódicas).
+  where(field, _op, value) {
+    const query = {
+      limit: () => query,
+      get: async () => ({
+        docs: [...this.store.docs.entries()]
+          .filter(([path, record]) => path.startsWith(`${this.name}/`) && record.data[field] === value)
+          .map(([path, record]) => Object.assign(new FakeSnapshot(path.split("/").pop(), record), { ref: new FakeDocRef(this.store, path) }))
+      })
+    };
+    return query;
+  }
 }
 
 class FakeFirestore {

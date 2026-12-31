@@ -82,7 +82,7 @@
       .pill.off { background: rgba(255,255,255,0.06); color: var(--ink-3); }
       form.codes { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); align-items: end; margin-bottom: 18px; }
       label.f { display: grid; gap: 6px; color: var(--ink-2); font-size: 12.5px; }
-      label.f input { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); color: var(--ink); }
+      label.f input, #otForm select { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); color: var(--ink); }
       .check { display: flex; align-items: center; gap: 8px; min-height: 40px; color: var(--ink-2); font-size: 13px; }
       .empty { color: var(--ink-3); font-size: 13.5px; }
       .chart-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 22px; align-items: stretch; }
@@ -187,6 +187,29 @@
           <div class="card"><h2>Mayor consumo</h2><div class="bars" id="topUsers"></div></div>
 
           <div class="card wide">
+            <h2>Pagos únicos y transferencias <span id="otTotal" style="font-weight:400;opacity:.7"></span></h2>
+            <p style="margin:0 0 10px;opacity:.8">Los pagos de Mercado Pago (OXXO, débito, transferencia) se activan solos. Las transferencias directas a tu CLABE se activan aquí, después de ver el dinero en el banco.</p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Referencia</th><th>Email</th><th>Plan</th><th>Monto</th><th>Medio</th><th>Estado</th><th>Fecha</th><th></th></tr></thead>
+                <tbody id="otRows"></tbody>
+              </table>
+            </div>
+            <form class="codes" id="otForm" style="margin:16px 0 0">
+              <label class="f">Activar sin referencia: correo<input name="email" type="email" required placeholder="persona@gmail.com" /></label>
+              <label class="f">Plan<select name="plan">
+                <option value="lanzamiento">Lanzamiento</option>
+                <option value="profesional_1">Esencial</option>
+                <option value="profesional_2">Profesional</option>
+                <option value="profesional_3">Avanzado</option>
+                <option value="familiar">Familiar</option>
+              </select></label>
+              <label class="f">Meses<select name="months"><option value="1">1</option><option value="3">3</option></select></label>
+              <button type="submit" class="btn primary">Activar acceso</button>
+            </form>
+            <p class="msg" id="otMsg" role="status"></p>
+          </div>
+          <div class="card wide">
             <h2>Correos a cuentas registradas</h2>
             <form class="codes" id="mailForm">
               <label class="f">Plantilla<select name="template">
@@ -255,6 +278,6 @@
     </div>
 
     <script type="module" src="/auth.js?v=52"></script>
-    <script type="module" src="/admin.js?v=56"></script>
+    <script type="module" src="/admin.js?v=57"></script>
   </body>
 </html>

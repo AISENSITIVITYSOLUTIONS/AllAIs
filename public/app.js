@@ -269,6 +269,8 @@ const translations = {
     objectivePrefix: "Objetivo del usuario",
     subPayerEmail: "Correo MP",
     subNextPayment: "Próximo cobro",
+    subAccessUntil: "Acceso hasta",
+    subExpired: "Terminada",
     subFirstCharge: "Primer cobro",
     subManage: "Administrar suscripción",
     subDemo: "Demo",
@@ -478,6 +480,8 @@ const translations = {
     objectivePrefix: "User objective",
     subPayerEmail: "MP email",
     subNextPayment: "Next payment",
+    subAccessUntil: "Access until",
+    subExpired: "Ended",
     subFirstCharge: "First charge",
     subManage: "Manage subscription",
     subDemo: "Demo",
@@ -687,6 +691,8 @@ const translations = {
     objectivePrefix: "Objectif de l'utilisateur",
     subPayerEmail: "Email MP",
     subNextPayment: "Prochain paiement",
+    subAccessUntil: "Accès jusqu’au",
+    subExpired: "Terminé",
     subFirstCharge: "Premier paiement",
     subManage: "Gérer l'abonnement",
     subDemo: "Démo",
@@ -1167,6 +1173,9 @@ function renderSubscriptionInfo(data) {
   } else if (data.status === "cancelled") {
     badgeClass = "sub-badge--cancelled";
     badgeText = copy.subCancelled;
+  } else if (data.status === "expired") {
+    badgeClass = "sub-badge--cancelled";
+    badgeText = copy.subExpired;
   }
 
   const planName = data.planLabel || data.plan || "—";
@@ -1178,7 +1187,11 @@ function renderSubscriptionInfo(data) {
   }
 
   // Fecha del próximo cobro / primer cobro
-  if (!data.mock) {
+  if (data.oneTime) {
+    // Pago único: no hay próximo cobro, solo la fecha en que termina el acceso.
+    const until = data.accessUntil && formatDate(new Date(new Date(data.accessUntil).getTime() - 60000).toISOString());
+    if (until) html += `<div class="sub-detail"><span class="sub-label">${copy.subAccessUntil}</span><span class="sub-value">${until}</span></div>`;
+  } else if (!data.mock) {
     const dateIso = isLaunchTrial ? data.firstChargeAt : isTrial ? data.trialEndsAt : data.nextPaymentAt;
     const dateStr = formatDate(dateIso);
     const label = (isLaunchTrial || isTrial) ? copy.subFirstCharge : copy.subNextPayment;

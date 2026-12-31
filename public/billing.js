@@ -103,6 +103,7 @@ const STATUS_TEXT = {
   pending: "Tu pago se quedó a medias y no se cobró nada. Elige tu plan para terminarlo.",
   active: "Tu suscripción está activa.",
   paused: "Tu suscripción está pausada.",
+  expired: "El periodo que pagaste terminó. Elige un plan para seguir.",
   cancelled: "Tu suscripción fue cancelada. Puedes contratar de nuevo cuando quieras.",
   unknown: "Estamos revisando tu suscripción."
 };
@@ -698,6 +699,21 @@ label.billing-notice-text { display: block; margin-bottom: 14px; }
 }
 .payment-gateway-logo img { display: block; height: 38px; width: auto; }
 .payment-gateway-logo.is-mp img { height: 44px; }
+.payment-gateway-dialog { padding: 24px 16px; box-sizing: border-box; align-items: flex-start; }
+.payment-gateway-dialog:not([open]) { display: none; }
+.payment-gateway-container { margin: auto; gap: 28px; }
+.payment-gateway-option { padding: 26px 24px; gap: 12px; cursor: default; }
+.payment-gateway-option .payment-gateway-button { margin-top: auto; }
+.payment-gateway-heading { margin: 0; font-size: 20px; font-weight: 700; color: #e6ecf5; }
+.payment-gateway-tag { padding: 4px 12px; border-radius: 999px; background: rgba(52,211,153,.14); color: #6ee7b7; font-size: 12.5px; font-weight: 700; }
+.payment-gateway-months { display: grid; gap: 10px; width: 100%; margin-top: auto; }
+.payment-gateway-months .payment-gateway-button { margin-top: 0; }
+.transfer-data { margin: 0 0 18px; display: grid; gap: 10px; }
+.transfer-data div { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 10px 14px; border: 1px solid rgba(104,160,255,.35); border-radius: 12px; background: rgba(104,160,255,.1); }
+.transfer-data dt { grid-column: 1; font-size: 12.5px; color: #94a3b8; }
+.transfer-data dd { grid-column: 1; margin: 0; font-size: 16px; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+.transfer-data button { grid-column: 2; grid-row: 1 / span 2; padding: 8px 12px; border: 1px solid rgba(104,160,255,.5); border-radius: 9px; background: transparent; color: #cfe0ff; font: inherit; font-size: 13px; cursor: pointer; }
+a.billing-notice-go { text-decoration: none; }
 .sr-only-pay { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .payment-gateway-seal { text-align: center; margin-top: -16px; }
 
@@ -809,6 +825,7 @@ async function billingRequest(path, options = {}) {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || "No se pudo completar la operación.");
+    if (typeof data.transferReady === "boolean") transferReady = data.transferReady;
     return data;
   } catch (err) {
     if (err.name === "AbortError") {
@@ -821,6 +838,8 @@ async function billingRequest(path, options = {}) {
 }
 
 let dialog = null;
+// El servidor avisa si hay cuenta para recibir transferencias; sin ella no se ofrece.
+let transferReady = false;
 // Estado vigente de la suscripción. Decide si un clic contrata o cambia de plan.
 let current = { status: "none", plan: null };
 // Guarda el último status enviado a updateCtaButton para evitar disparar
@@ -866,10 +885,11 @@ function updateCtaButton({ fromReturn = false, isMockSub = false, planId = null 
   const isNewActivation = (fromReturn || isMockSub) && status === "active" && _lastCtaStatus !== "active";
   if (isNewActivation) {
     const chosenPlan = ALL_PLANS.find((p) => p.id === (planId || current.plan));
+    const paid = current.order?.amount || (chosenPlan ? chosenPlan.price : 0);
     trackEvent("subscription_completed", {
       plan: current.plan || planId,
       plan_name: chosenPlan ? chosenPlan.name : (current.plan || planId),
-      value: isMockSub ? 0 : (chosenPlan ? chosenPlan.price : 0),
+      value: isMockSub ? 0 : paid,
       currency: "MXN",
       is_trial: isMockSub || false
     });
@@ -1148,7 +1168,7 @@ function paywallTick() {
 
 function lockPanel() {
   const panel = node("div", { class: "billing-lock", id: "billingLock", role: "note", hidden: "" });
-  panel.append(node("p", {}, "Usaste todas tus consultas gratuitas. Para seguir usando AllAIs, elige un plan y paga con PayPal o Mercado Pago."));
+  panel.append(node("p", {}, "Usaste todas tus consultas gratuitas. Para seguir usando AllAIs, elige un plan y paga con tarjeta, en OXXO, por transferencia o con PayPal."));
   const out = node("button", { type: "button", class: "billing-lock-out" }, "Salir de mi cuenta");
   out.addEventListener("click", () => {
     trackEvent("paywall_sign_out");
@@ -1314,9 +1334,11 @@ function paintPlans({ signedIn = true } = {}) {
     card.classList.toggle("is-pending", pending && plan.id === current.plan);
     button.classList.toggle("is-current-btn", isCurrent);
     // Con una suscripción vigente, los demás planes siguen pulsables: cambian de plan.
-    button.disabled = !signedIn || isCurrent;
+    // Pago único: el plan actual se puede renovar y los demás esperan al fin del periodo.
+    const prepaid = live && current.oneTime;
+    button.disabled = !signedIn || (prepaid ? !isCurrent : isCurrent);
     button.textContent = isCurrent
-      ? "Tu plan actual"
+      ? (prepaid ? "Agregar más meses" : "Tu plan actual")
       : (pending && plan.id === current.plan)
         ? "Terminar mi pago"
       : (!live && plan.id === FAMILY.id && christmasOn())
@@ -1324,10 +1346,16 @@ function paintPlans({ signedIn = true } = {}) {
         : `${live ? "Cambiar a" : "Elegir"} ${plan.name}`;
   });
 
-  document.getElementById("billingManage").hidden = !(live || pending);
+  document.getElementById("billingManage").hidden = !((live && !current.oneTime) || pending);
   paintFamily();
   document.getElementById("billingTitle").innerHTML = live ? HEAD_LIVE.title : HEAD_NEW.title;
-  document.getElementById("billingSub").textContent = live ? HEAD_LIVE.sub : HEAD_NEW.sub;
+  document.getElementById("billingSub").textContent = live ? (current.oneTime ? "Tu acceso es de pago único: no se renueva solo." : HEAD_LIVE.sub) : HEAD_NEW.sub;
+}
+
+// accessUntil es la medianoche posterior al último día pagado: se muestra ese día.
+function lastDay(iso) {
+  return new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", day: "numeric", month: "long", year: "numeric" })
+    .format(new Date(new Date(iso).getTime() - 60000));
 }
 
 function statusLine(data) {
@@ -1338,13 +1366,16 @@ function statusLine(data) {
   if (data.plan === FAMILY.id && data.status === "pending") return "Plan Familiar. Tu pago se quedó a medias: pulsa «Terminar mi pago» para completarlo.";
   const name = PLAN_NAME[data.plan];
   if (!name) return base;
+  if (data.oneTime && data.status === "active") return `Plan ${name}. Pagado hasta el ${lastDay(data.accessUntil)}.`;
+  if (data.oneTime && data.status === "pending" && data.method === "transferencia") return `Plan ${name}. Se activa en cuanto confirmemos tu transferencia. Pulsa «Terminar mi pago» para ver los datos de nuevo.`;
+  if (data.oneTime && data.status === "pending") return `Plan ${name}. Tu pago único está pendiente: si ya tienes tu ficha, se activa solo al acreditarse; si no, pulsa «Terminar mi pago».`;
   if (data.status === "active") return `Plan ${name}. Tu suscripción está activa.`;
   if (data.status === "pending") return `Plan ${name}. Tu pago se quedó a medias y no se cobró nada: pulsa «Terminar mi pago» para completarlo.`;
   return base;
 }
 
 // opts.fromReturn: true cuando se llama desde handleReturn (el usuario volvió de MP).
-async function refreshStatus({ fromReturn = false } = {}) {
+async function refreshStatus({ fromReturn = false, orderId = "" } = {}) {
   const statusEl = document.getElementById("billingStatus");
   if (!statusEl) return;
   resetCancel();
@@ -1359,8 +1390,8 @@ async function refreshStatus({ fromReturn = false } = {}) {
   }
 
   try {
-    const data = await billingRequest(fromReturn ? "/status?sync=1" : "/status");
-    current = { status: data.status, plan: data.plan || null, family: data.family || null, processing: Boolean(data.processing) };
+    const data = await billingRequest(fromReturn ? `/status?sync=1${orderId ? `&order=${encodeURIComponent(orderId)}` : ""}` : "/status");
+    current = { status: data.status, plan: data.plan || null, family: data.family || null, processing: Boolean(data.processing), oneTime: Boolean(data.oneTime), accessUntil: data.accessUntil || null, order: data.order || null };
     statusEl.textContent = statusLine(data);
     paintPlans();
     updateCtaButton({ fromReturn });
@@ -1380,8 +1411,8 @@ function showConnecting(gateway) {
   const overlay = node("dialog", { class: "billing-notice-overlay" });
   const card = node("div", { class: "billing-notice-card", role: "status" });
   card.append(
-    node("h3", { class: "billing-notice-title" }, `Abriendo ${gateway === "paypal" ? "PayPal" : "Mercado Pago"}…`),
-    node("p", { class: "billing-notice-text" }, "Un momento, te llevamos a la página de pago seguro.")
+    node("h3", { class: "billing-notice-title" }, gateway === "transferencia" ? "Preparando tus datos de pago…" : `Abriendo ${gateway === "paypal" ? "PayPal" : "Mercado Pago"}…`),
+    node("p", { class: "billing-notice-text" }, gateway === "transferencia" ? "Un momento." : "Un momento, te llevamos a la página de pago seguro.")
   );
   overlay.append(card);
   overlay.addEventListener("cancel", (event) => event.preventDefault());
@@ -1436,75 +1467,140 @@ function askPayerEmail(email) {
   });
 }
 
-// Diálogo para seleccionar plataforma de pago: PayPal o Mercado Pago.
-// Devuelve una promesa que resuelve "paypal", "mercado_pago" o null (canceló).
+// Diálogo para elegir cómo pagar. Devuelve una promesa con
+// { gateway: "pago_unico" | "transferencia" | "mercado_pago" | "paypal", months } o null (canceló).
+// El pago único va primero: no pide tarjeta registrada, que es donde se abandonaba.
 // Usa <dialog>.showModal() para entrar al top layer del browser, igual que
 // billingDialog, evitando que quede tapado detrás de él.
-function selectPaymentGateway() {
+function selectPaymentMethod(plan, { renewing = false } = {}) {
   return new Promise((resolve) => {
     // Limpiar cualquier selector previo que haya quedado en el DOM
     document.querySelectorAll(".payment-gateway-dialog").forEach(el => el.remove());
 
-    const dlg = node("dialog", { class: "payment-gateway-dialog" });
+    const dlg = node("dialog", { class: "payment-gateway-dialog", "aria-labelledby": "payMethodTitle" });
     const container = node("div", { class: "payment-gateway-container" });
-
     const header = node("div", { class: "payment-gateway-header" });
-    const title = node("h2", { class: "payment-gateway-title" }, "Elige tu método de pago");
-    const subtitle = node("p", { class: "payment-gateway-subtitle" }, "Selecciona la opción que prefieras para tu suscripción");
-    header.append(title, subtitle);
+    header.append(
+      node("h2", { class: "payment-gateway-title", id: "payMethodTitle" }, renewing ? "Agrega más meses" : "¿Cómo quieres pagar?"),
+      node("p", { class: "payment-gateway-subtitle" }, renewing
+        ? `Plan ${plan.name}. Se suman a los días que te quedan.`
+        : `Plan ${plan.name}, $${plan.price} MXN al mes.`)
+    );
 
-    const optionsGrid = node("div", { class: "payment-gateway-grid" });
+    const grid = node("div", { class: "payment-gateway-grid" });
+    const close = (result) => {
+      try { dlg.close(); dlg.remove(); } catch { /* ya removido */ }
+      // Paso del embudo de pago: qué medio elige la persona o si abandona aquí.
+      trackEvent(result ? "checkout_gateway_selected" : "checkout_gateway_cancelled", { gateway: result?.gateway || "none", months: result?.months || 0 });
+      resolve(result);
+    };
+    const option = ({ logo, title, tag, text, buttons }) => {
+      const card = node("div", { class: "payment-gateway-option" });
+      if (logo) card.append(payLogo(logo, "payment-gateway-logo"));
+      card.append(node("h3", { class: "payment-gateway-heading" }, title));
+      if (tag) card.append(node("span", { class: "payment-gateway-tag" }, tag));
+      card.append(node("p", { class: "payment-gateway-description" }, text));
+      const box = node("div", { class: "payment-gateway-months" });
+      buttons.forEach(([label, result]) => {
+        const button = node("button", { type: "button", class: "payment-gateway-button" }, label);
+        button.addEventListener("click", () => close(result));
+        box.append(button);
+      });
+      card.append(box);
+      grid.append(card);
+    };
+    const months = (gateway) => [
+      [`1 mes · $${plan.price} MXN`, { gateway, months: 1 }],
+      [`3 meses · $${plan.price * 3} MXN`, { gateway, months: 3 }]
+    ];
+    const trial = plan.id === FAMILY.id ? "Se cobra cada mes desde hoy." : "3 días gratis y después se cobra cada mes.";
 
-    // PayPal option
-    const paypalCard = node("div", { class: "payment-gateway-option" });
-    const paypalIcon = payLogo("paypal", "payment-gateway-logo");
-    const paypalName = node("h3", { class: "sr-only-pay" }, "PayPal");
-    const paypalDesc = node("p", { class: "payment-gateway-description" }, "Rápido y seguro con tu cuenta PayPal");
-    const paypalBtn = node("button", { type: "button", class: "payment-gateway-button" }, "Seleccionar PayPal");
-    paypalCard.append(paypalIcon, paypalName, paypalDesc, paypalBtn);
-
-    // Mercado Pago option
-    const mpCard = node("div", { class: "payment-gateway-option" });
-    const mpIcon = payLogo("mercado_pago", "payment-gateway-logo");
-    const mpName = node("h3", { class: "sr-only-pay" }, "Mercado Pago");
-    const mpDesc = node("p", { class: "payment-gateway-description" }, "Con tarjeta o con tu cuenta de Mercado Pago");
-    const mpBtn = node("button", { type: "button", class: "payment-gateway-button" }, "Seleccionar Mercado Pago");
-    mpCard.append(mpIcon, mpName, mpDesc, mpBtn);
-
-    optionsGrid.append(paypalCard, mpCard);
+    option({
+      logo: "mercado_pago", title: "Pago único", tag: "Sin registrar tarjeta",
+      text: "OXXO, transferencia, débito o crédito con Mercado Pago. No se renueva solo. Se activa al confirmarse el pago.",
+      buttons: months("pago_unico")
+    });
+    if (transferReady) {
+      option({
+        title: "Transferencia directa", tag: "Sin registrar tarjeta",
+        text: "Deposita a nuestra CLABE desde tu banco y mándanos el comprobante por WhatsApp. Activamos tu plan al recibirlo.",
+        buttons: months("transferencia")
+      });
+    }
+    if (!renewing) {
+      option({
+        logo: "mercado_pago", title: "Suscripción con tarjeta",
+        text: `${trial} Registras tu tarjeta en Mercado Pago y cancelas cuando quieras.`,
+        buttons: [["Suscribirme con tarjeta", { gateway: "mercado_pago" }]]
+      });
+      // El Plan Familiar no existe en PayPal.
+      if (plan.id !== FAMILY.id) {
+        option({
+          logo: "paypal", title: "Suscripción con PayPal",
+          text: `${trial} Pagas con tu cuenta de PayPal y cancelas cuando quieras.`,
+          buttons: [["Suscribirme con PayPal", { gateway: "paypal" }]]
+        });
+      }
+    }
 
     const footer = node("div", { class: "payment-gateway-footer" });
     const cancelBtn = node("button", { type: "button", class: "payment-gateway-cancel" }, "Cancelar");
     footer.append(cancelBtn);
-
     const seal = node("div", { class: "payment-gateway-seal" });
-    // Los logotipos ya están arriba en grande: aquí basta el candado y la nota.
-    seal.append(securePaySeal({ logos: false }));
-
-    container.append(header, optionsGrid, seal, footer);
+    seal.append(securePaySeal({ logos: false, note: false }));
+    container.append(header, grid, seal, footer);
     dlg.append(container);
     document.body.append(dlg);
 
-    const close = (result) => {
-      try { dlg.close(); dlg.remove(); } catch { /* ya removido */ }
-      // Paso del embudo de pago: qué pasarela elige la persona o si abandona aquí.
-      trackEvent(result ? "checkout_gateway_selected" : "checkout_gateway_cancelled", { gateway: result || "none" });
-      resolve(result);
-    };
-
-    paypalBtn.addEventListener("click", () => close("paypal"));
-    mpBtn.addEventListener("click", () => close("mercado_pago"));
     cancelBtn.addEventListener("click", () => close(null));
-
-    // Cerrar con ESC (el elemento <dialog> ya maneja ESC nativo,
-    // pero lo capturamos para llamar a close() con null controladamente)
-    dlg.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      close(null);
-    });
+    dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(null); });
 
     // Mostrar en el top layer — entra DESPUÉS de que billingDialog fue cerrado
     dlg.showModal();
+  });
+}
+
+// Datos para depositar, con la referencia y el botón de WhatsApp para el comprobante.
+function showTransfer(data) {
+  return new Promise((resolve) => {
+    const { transfer } = data;
+    const overlay = node("dialog", { class: "billing-notice-overlay", "aria-labelledby": "transferTitle" });
+    const card = node("div", { class: "billing-notice-card" });
+    const list = node("dl", { class: "transfer-data" });
+    [
+      ["CLABE", transfer.clabe, true],
+      ["Banco", transfer.bank],
+      ["Titular", transfer.holder],
+      ["Monto exacto", `$${transfer.amount} MXN`],
+      ["Concepto o referencia", transfer.reference, true]
+    ].forEach(([label, value, copy]) => {
+      const row = node("div", {});
+      row.append(node("dt", {}, label), node("dd", {}, value));
+      if (copy) {
+        const button = node("button", { type: "button", "aria-label": `Copiar ${label}` }, "Copiar");
+        button.addEventListener("click", async () => {
+          try { await navigator.clipboard.writeText(value); button.textContent = "Copiado"; } catch { button.textContent = "Cópialo a mano"; }
+        });
+        row.append(button);
+      }
+      list.append(row);
+    });
+    const actions = node("div", { class: "billing-notice-actions" });
+    const done = node("button", { type: "button", class: "billing-notice-cancel" }, "Cerrar");
+    const send = node("a", { class: "billing-notice-go", href: transfer.whatsappUrl, target: "_blank", rel: "noopener" }, "Enviar comprobante por WhatsApp");
+    send.addEventListener("click", () => trackEvent("transfer_receipt_whatsapp", { months: data.months }));
+    actions.append(done, send);
+    card.append(
+      node("h3", { class: "billing-notice-title", id: "transferTitle" }, "Haz tu transferencia"),
+      node("p", { class: "billing-notice-text" }, "Transfiere desde la app de tu banco y mándanos el comprobante. Al recibirlo activamos tu plan y te avisamos por correo."),
+      list, actions
+    );
+    overlay.append(card);
+    document.body.append(overlay);
+    overlay.showModal();
+    const finish = () => { try { overlay.close(); } catch { /* ya cerrado */ } overlay.remove(); resolve(); };
+    done.addEventListener("click", finish);
+    overlay.addEventListener("cancel", (event) => { event.preventDefault(); finish(); });
   });
 }
 
@@ -1568,7 +1664,13 @@ async function choosePlan(planId, button, opts = {}) {
     return { ok: false, reason: "no_auth" };
   }
 
-  const changing = ownsSubscription();
+  // Con pago único no hay suscripción que cambiar: solo se agregan meses al mismo plan.
+  const renewing = ownsSubscription() && Boolean(current.oneTime);
+  if (renewing && planId !== current.plan) {
+    setMessage(`Podrás elegir otro plan cuando termine tu periodo, el ${lastDay(current.accessUntil)}.`);
+    return { ok: false, reason: "prepaid" };
+  }
+  const changing = ownsSubscription() && !renewing;
   // Transparencia de cobros: si el usuario ya tiene plan y está cambiando a
   // otro, confirmamos el nuevo monto ANTES de ejecutar el cambio. Así la
   // plataforma avisa el cobro, no solo el correo de Mercado Pago.
@@ -1592,15 +1694,10 @@ async function choosePlan(planId, button, opts = {}) {
   try {
     // Seleccionar plataforma de pago antes de proseguir (solo para nuevas suscripciones)
     let gateway = "mercado_pago"; // default
-    if (!changing && planId === FAMILY.id) {
-      // El Plan Familiar se cobra con Mercado Pago (sin selector de pasarela).
-      if (dialog && dialog.open) {
-        dialog.close();
-        await new Promise(r => setTimeout(r, 0));
-      }
-    } else if (!changing) {
+    let months = 0;
+    if (!changing) {
       restore(); // Restaurar antes de mostrar el diálogo
-      // Cerrar el billingDialog antes de mostrar el selector de gateway.
+      // Cerrar el billingDialog antes de mostrar el selector de pago.
       // `dialog` es la variable de módulo (más fiable que getElementById).
       // El setTimeout(0) fuerza un tick de repintado para que el backdrop
       // del billingDialog desaparezca completamente antes de que aparezca
@@ -1609,11 +1706,14 @@ async function choosePlan(planId, button, opts = {}) {
         dialog.close();
         await new Promise(r => setTimeout(r, 0));
       }
-      gateway = await selectPaymentGateway();
-      if (!gateway) return { ok: false, reason: "gateway_cancelled" };
+      const choice = await selectPaymentMethod(ALL_PLANS.find((p) => p.id === planId), { renewing });
+      if (!choice) return { ok: false, reason: "gateway_cancelled" };
+      ({ gateway, months = 0 } = choice);
       button.disabled = true;
       button.textContent = "Un momento…";
     }
+
+    if (months) return await payOneTime({ planId, months, gateway, restore, setClosing: (fn) => { closeConnecting = fn; } });
 
     // Tarea #4b — trial-with-card: el banner de Lanzamiento pasa
     // launchFreeTrial para que el backend difiera el primer cobro al 1-dic.
@@ -1703,6 +1803,36 @@ async function choosePlan(planId, button, opts = {}) {
   }
 }
 
+// Pago de 1 o 3 meses: Mercado Pago (Checkout Pro) o transferencia directa.
+// Los errores los maneja choosePlan.
+async function payOneTime({ planId, months, gateway, restore, setClosing }) {
+  checkoutBusy = true;
+  const transfer = gateway === "transferencia";
+  const close = showConnecting(gateway);
+  setClosing(close);
+  const data = await billingRequest("/one-time", {
+    method: "POST",
+    body: JSON.stringify({ plan: planId, months, method: transfer ? "transferencia" : "mercado_pago" })
+  });
+  if (transfer ? !data.transfer : !data.initPoint) throw new Error("No se pudo preparar tu pago. Inténtalo de nuevo.");
+  trackEvent("subscription_started", {
+    plan: planId, plan_name: PLAN_NAME[planId] || planId, value: data.amount, currency: "MXN",
+    trial_type: "none", gateway, months
+  });
+  restore();
+  if (!transfer) {
+    trackEvent("checkout_redirect", { gateway });
+    window.location.href = data.initPoint;
+    return { ok: true, redirected: true };
+  }
+  close();
+  await showTransfer(data);
+  checkoutBusy = false;
+  if (dialog && !dialog.open) dialog.showModal();
+  await refreshStatus();
+  return { ok: true, transfer: true };
+}
+
 async function cancelSubscription(button) {
   setMessage("");
   if (!button.classList.contains("is-confirming")) {
@@ -1744,13 +1874,41 @@ function handleReturn() {
   const params = new URLSearchParams(window.location.search);
   // Mercado Pago vuelve con ?pago=retorno; PayPal con ?subscribe=success|cancelled.
   const paypal = params.get("subscribe");
-  if (params.get("pago") !== "retorno" && !["success", "cancelled"].includes(paypal)) return;
+  const oneTimeOrder = params.get("pago") === "unico" ? params.get("orden") || "" : "";
+  if (!["retorno", "unico"].includes(params.get("pago")) && !["success", "cancelled"].includes(paypal)) return;
   trackEvent("billing_return");
   window.history.replaceState(null, "", window.location.pathname);
   dialog.showModal();
   // fromReturn=true para que refreshStatus pueda emitir subscription_completed
   // si el webhook ya confirmó la suscripción antes de que el usuario regresara.
-  checkReturn(paypal === "cancelled");
+  if (oneTimeOrder) checkOneTimeReturn(oneTimeOrder);
+  else checkReturn(paypal === "cancelled");
+}
+
+// Regreso de un pago único. Con OXXO o transferencia el dinero llega después: se
+// explica que la ficha ya está lista y que el acceso se activa solo.
+async function checkOneTimeReturn(orderId) {
+  for (let i = 0; i < 4; i += 1) {
+    if (i) await new Promise((r) => setTimeout(r, 3000));
+    if (!dialog.open) return;
+    await refreshStatus({ fromReturn: true, orderId });
+    const order = current.order;
+    if (!order) break;
+    if (order.status === "approved") {
+      setMessage(`¡Listo! Tu plan está activo hasta el ${lastDay(current.accessUntil)}.`, true);
+      return;
+    }
+    if (order.status === "review") {
+      setMessage("Recibimos tu pago y lo estamos revisando. Te contactaremos por correo.", true);
+      return;
+    }
+    if (order.voucher) {
+      setMessage("Tu pago está en camino. Si elegiste OXXO o transferencia, complétalo con los datos que te dio Mercado Pago: tu acceso se activa solo y te avisamos por correo.", true);
+      return;
+    }
+    if (i < 3) setMessage("Confirmando tu pago con Mercado Pago…", true);
+  }
+  setMessage(current.order ? "No vemos ningún pago todavía y no se cobró nada. Puedes intentarlo de nuevo, también con otro medio de pago." : "");
 }
 
 // La pasarela puede tardar unos segundos en confirmar: se consulta varias veces

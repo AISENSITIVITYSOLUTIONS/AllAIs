@@ -41,6 +41,29 @@ El usuario puede contratar de nuevo desde la misma pantalla.
 Ambas rutas detectan las suscripciones de prueba (`mock: true`) y, en ese caso, solo
 escriben en Firestore sin llamar a Mercado Pago.
 
+## Pago único y transferencia (sin tarjeta registrada)
+
+Además de la suscripción, se puede pagar **1 o 3 meses en un solo pago**. No se renueva solo ni tiene días de prueba.
+
+| Ruta | Método | Qué hace |
+|---|---|---|
+| `/billing/one-time` | POST | `{ plan, months: 1 o 3, method: "mercado_pago" o "transferencia" }`. Devuelve el enlace de Checkout Pro o los datos de depósito. |
+| `/billing/status?sync=1&order=ALL-…` | GET | Consulta en Mercado Pago el pago de esa orden al volver. |
+| `/billing/admin/orders`, `/activate`, `/reject` | GET / POST | Panel `/admin.html`: ver órdenes, activar transferencias, retirar accesos. |
+
+- Cada intento vive en `oneTimePayments/{ALL-XXXXXXXX}` (`functions/one-time.js`). Al confirmarse, `subscriptions/{uid}` queda con `gateway: "pago_unico"`, `status: "active"` y `accessUntil`. Al llegar esa fecha el acceso termina solo.
+- El aviso `payment` llega a `/billing/webhook` (la URL va en cada pago, no hay que registrarla en el panel de Mercado Pago). Si no llega, la función programada `paymentFollowUp` revisa las órdenes pendientes cada 30 minutos.
+- Renovar suma meses al mismo plan. Una devolución retira solo los meses de esa orden.
+- Si alguien paga teniendo ya otro plan activo, o por un monto distinto, la orden queda en **Revisar** en el panel y no cambia su plan.
+- `paymentFollowUp` (cada 10 minutos) también manda un correo con enlace de pago directo a quien no terminó (uno cada 7 días como máximo, con enlace de baja, solo intentos nuevos) y recuerda renovar 3 días antes y al terminar.
+- La transferencia solo se muestra si `functions/.env` tiene `TRANSFER_CLABE` (válida), `TRANSFER_BANK`, `TRANSFER_HOLDER` y `PAGO_WHATSAPP`. **No los suba al repositorio.**
+
+Despliegue de este módulo:
+
+```powershell
+firebase deploy --only functions:api,functions:billing,functions:paymentFollowUp,hosting
+```
+
 ## Estados
 
 | Mercado Pago | AllAIs | Significado |

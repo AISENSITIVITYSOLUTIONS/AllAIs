@@ -21,6 +21,9 @@ const { planIdFor, buildCustomId, parseCustomId } = require("./paypal-status");
 const { remoteState, preparePending } = require("./pending-checkout");
 const family = require("./family");
 const { isFamilyPlan } = require("./plans");
+const oneTime = require("./one-time");
+const followUp = require("./payment-followup");
+const campaign = require("./campaign");
 
 if (!getApps().length) initializeApp();
 const db = getFirestore();
@@ -28,6 +31,7 @@ const db = getFirestore();
 const MP_API = "https://api.mercadopago.com";
 const TRIAL_DAYS = Number(process.env.BILLING_TRIAL_DAYS || 3);
 const BACK_URL = process.env.BILLING_BACK_URL || "https://allais.nni.ai/?pago=retorno";
+const SITE = "https://allais.nni.ai";
 const CURRENCY = "MXN";
 const MOCK_MODE = process.env.BILLING_MOCK === "true";
 
@@ -201,8 +205,18 @@ async function clearForCheckout(uid) {
   const existing = await ref.get();
   if (!existing.exists) return;
   const data = existing.data();
-  if (data.status === "active") throw httpError(409, "Ya tienes una suscripción activa.");
-  if (data.status !== "pending" || isMock(data)) return;
+  const status = oneTime.effectiveStatus(data);
+  if (status === "active") throw httpError(409, "Ya tienes una suscripción activa.");
+  if (status !== "pending" || isMock(data)) return;
+  if (oneTime.isOneTime(data)) {
+    // Si el pago único ya se acreditó, se activa en vez de cobrar otra vez.
+    const order = await readOrder(data.orderId);
+    const synced = order ? await syncOneTime(order) : null;
+    if (["activated", "extended"].includes(synced?.result)) {
+      throw httpError(409, "Tu pago ya se había registrado: tu acceso está activo. Recarga la página para usarlo.");
+    }
+    return;
+  }
   const result = await preparePending(data, checkoutGateways);
   if (result.action === "active") {
     await ref.set({ ...result.patch, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
@@ -322,6 +336,7 @@ async function createMercadoPagoSubscription(request) {
     trialType,
     firstChargeAt: chargeAt,
     cycleAnchorAt: chargeAt,
+    checkoutStartedAt: new Date().toISOString(),
     updatedAt: FieldValue.serverTimestamp()
   }, { merge: true });
 
@@ -333,7 +348,7 @@ async function familyMemberStatus(user) {
   const membership = await family.membershipFor({ db, email: user.email });
   if (!membership) return null;
   const owner = await db.collection("subscriptions").doc(membership.ownerUid).get();
-  const ownerData = owner.exists ? owner.data() : null;
+  const ownerData = owner.exists ? { ...owner.data(), status: oneTime.effectiveStatus(owner.data()) } : null;
   if (!family.coversMember(ownerData, user.email)) return null;
   const planDef = plans().familiar;
   return {
@@ -385,11 +400,32 @@ async function subscriptionStatus(request) {
   }
   const ref = db.collection("subscriptions").doc(user.uid);
   const snapshot = await ref.get();
-  const data = snapshot.exists ? snapshot.data() : null;
+  let data = snapshot.exists ? snapshot.data() : null;
+  // Regreso de un pago único: se consulta esa orden (puede ser una renovación de
+  // alguien que sigue activo, así que no depende del estado de la suscripción).
+  const sync = request.query?.sync === "1";
+  let order = null;
+  const orderId = sync ? (request.query?.order || (oneTime.isOneTime(data) && data.status === "pending" ? data.orderId : null)) : null;
+  if (orderId) {
+    const saved = await readOrder(orderId);
+    if (saved && saved.uid === user.uid) {
+      let result = null;
+      try {
+        ({ result } = await syncOneTime(saved));
+      } catch (error) {
+        console.warn("AllAIs one-time sync failed", { message: error?.message });
+      }
+      const fresh = await readOrder(orderId);
+      order = { status: fresh.status, voucher: result === "voucher" || Boolean(fresh.voucher), amount: fresh.amount };
+      const again = await ref.get();
+      data = again.exists ? again.data() : null;
+    }
+  }
+  if (data) data = { ...data, status: oneTime.effectiveStatus(data) };
   // Al volver de la pasarela (?sync=1) se consulta el estado real, sin esperar al
   // aviso (webhook), que puede tardar. Si falla, se muestra lo guardado.
   let processing = false;
-  if (data?.status === "pending" && !isMock(data) && request.query?.sync === "1") {
+  if (data?.status === "pending" && !isMock(data) && !oneTime.isOneTime(data) && sync) {
     try {
       const { status, patch } = await remoteState(data, checkoutGateways);
       processing = status === "processing";
@@ -406,7 +442,7 @@ async function subscriptionStatus(request) {
     const member = await familyMemberStatus(user);
     if (member) return member;
   }
-  if (!data) return { status: "none" };
+  if (!data) return { status: "none", order };
   const toIso = (value) => (value?.toDate ? value.toDate().toISOString() : value || null);
   const planDef = plans()[data.plan] || null;
   return {
@@ -423,6 +459,10 @@ async function subscriptionStatus(request) {
     firstChargeAt: toIso(data.firstChargeAt),
     nextPaymentAt: toIso(data.nextPaymentAt),
     payerEmail: data.payerEmail || null,
+    oneTime: oneTime.isOneTime(data),
+    method: data.method || null,
+    accessUntil: oneTime.isOneTime(data) ? data.accessUntil || null : null,
+    order,
     updatedAt: toIso(data.updatedAt)
   };
 }
@@ -431,7 +471,7 @@ async function subscriptionStatus(request) {
 async function liveSubscription(user) {
   const ref = db.collection("subscriptions").doc(user.uid);
   const snapshot = await ref.get();
-  if (!snapshot.exists || !["active", "pending"].includes(snapshot.get("status"))) {
+  if (!snapshot.exists || !["active", "pending"].includes(oneTime.effectiveStatus(snapshot.data()))) {
     throw httpError(409, "No tienes una suscripción activa.");
   }
   return { ref, data: snapshot.data() };
@@ -456,6 +496,17 @@ async function cancelSubscription(request) {
       cancelledAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
     }, { merge: true });
+    return { status: "cancelled" };
+  }
+
+  // Pago único: no hay cobro futuro que cancelar; solo se descarta un intento a medias.
+  if (oneTime.isOneTime(data)) {
+    if (data.status === "active") throw httpError(409, "Tu acceso es de pago único: no se renueva ni se vuelve a cobrar, así que no hay nada que cancelar.");
+    const order = await readOrder(data.orderId);
+    const synced = order ? await syncOneTime(order) : null;
+    if (["activated", "extended"].includes(synced?.result)) throw httpError(409, "Tu pago ya se había registrado: tu acceso está activo.");
+    if (order && order.status === "pending") await db.collection(oneTime.COLLECTION).doc(order.id).set({ status: "cancelled" }, { merge: true });
+    await ref.set({ status: "cancelled", cancelledAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     return { status: "cancelled" };
   }
 
@@ -513,6 +564,7 @@ async function changePlan(request) {
     throw httpError(409, "Tu pago anterior no se completó. Recarga la página y elige tu plan de nuevo.");
   }
   if (data.plan === plan.id) throw httpError(409, "Ya tienes ese plan.");
+  if (oneTime.isOneTime(data)) throw httpError(409, "Podrás elegir otro plan cuando termine el periodo que ya pagaste.");
 
   if (isMock(data)) {
     await ref.set({ plan: plan.id, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
@@ -582,7 +634,22 @@ function verifyWebhookSignature(request) {
 // Delegación al handler puro (webhook-handler.js), cableando las dependencias
 // de producción: Firestore real, consulta a Mercado Pago vía mercadoPago(), y
 // el sentinel de serverTimestamp para updatedAt.
-function handleWebhook(request) {
+async function handleWebhook(request) {
+  // Pagos únicos (Checkout Pro). Los cobros mensuales también generan avisos
+  // "payment", pero su referencia es otra y applyPayment los ignora.
+  const type = request.body?.type || request.query?.type || request.query?.topic || "";
+  if (type === "payment") {
+    const id = request.body?.data?.id || request.query?.["data.id"];
+    if (!id) return { ignored: true, reason: "sin_id" };
+    let payment;
+    try {
+      payment = await mercadoPago(`/v1/payments/${encodeURIComponent(String(id))}`);
+    } catch (error) {
+      if (error.upstream === 404) return { ignored: true, reason: "pago_inexistente" }; // aviso de prueba del panel
+      throw error;
+    }
+    return afterApproval(await oneTime.applyPayment({ db, payment, updatedAt: FieldValue.serverTimestamp() }));
+  }
   return handleWebhookPure(request, {
     dbInstance: db,
     verifyPreapproval: (id) => mercadoPago(`/preapproval/${encodeURIComponent(id)}`),
@@ -592,6 +659,212 @@ function handleWebhook(request) {
     },
     updatedAtSentinel: FieldValue.serverTimestamp()
   });
+}
+
+// ============================================================================
+// Pago único: 1 o 3 meses sin suscripción (functions/one-time.js)
+// ============================================================================
+
+async function readOrder(orderId) {
+  if (!/^[A-Z0-9-]{6,20}$/.test(String(orderId || ""))) return null;
+  const snapshot = await db.collection(oneTime.COLLECTION).doc(String(orderId)).get();
+  return snapshot.exists ? snapshot.data() : null;
+}
+
+async function searchPayments(reference) {
+  const query = new URLSearchParams({ sort: "date_created", criteria: "desc", external_reference: reference });
+  const data = await mercadoPago(`/v1/payments/search?${query}`);
+  return Array.isArray(data.results) ? data.results : [];
+}
+
+async function syncOneTime(order) {
+  return afterApproval(await oneTime.syncOrder({ db, order, searchPayments, updatedAt: FieldValue.serverTimestamp() }));
+}
+
+function outgoingMail() {
+  if (!campaign.isConfigured()) return null;
+  const transport = campaign.transportFromEnv();
+  const from = process.env.MAIL_FROM || `AllAIs by NNI <${process.env.SMTP_USER}>`;
+  return { send: (message) => transport.sendMail({ from, ...message }), close: () => transport.close() };
+}
+
+// Tras dar el acceso: cierra la suscripción a medias (para que no se cobre después) y
+// avisa por correo. Nada de esto debe tumbar una activación ya guardada.
+async function afterApproval(outcome) {
+  if (outcome.result === "review") console.error("AllAIs: pago único por revisar en /admin", { orderId: outcome.order?.id });
+  if (!["activated", "extended"].includes(outcome.result)) return outcome;
+  console.log("AllAIs pago único activado", { orderId: outcome.order.id, uid: outcome.order.uid, result: outcome.result });
+  if (outcome.supersede) {
+    try {
+      if (outcome.supersede.gateway === "paypal") await checkoutGateways.cancelPayPal(String(outcome.supersede.subscriptionId));
+      else await checkoutGateways.cancelPreapproval(String(outcome.supersede.preapprovalId));
+    } catch (error) {
+      console.warn("AllAIs: no se cerró la suscripción a medias", { uid: outcome.order.uid, message: error?.message });
+    }
+  }
+  const mail = outgoingMail();
+  if (mail) {
+    try {
+      await mail.send({ to: outcome.order.email, ...followUp.activationMail(outcome.order) });
+    } catch (error) {
+      console.warn("AllAIs: no salió el correo de activación", { message: error?.message });
+    } finally {
+      mail.close();
+    }
+  }
+  return outcome;
+}
+
+function pricedPlan(planId) {
+  const plan = plans()[String(planId || "")];
+  if (!plan) throw httpError(400, "Plan no válido.");
+  if (!plan.amount || plan.amount <= 0) throw httpError(503, "Este plan aún no tiene precio configurado.");
+  return plan;
+}
+
+const createPreference = (body) => mercadoPago("/checkout/preferences", { method: "POST", body: JSON.stringify(body) });
+
+async function createOneTimeCheckout(request) {
+  const user = await verifyUser(request);
+  if (!user) throw httpError(401, "Inicia sesión con tu correo verificado para pagar.");
+  const plan = pricedPlan(request.body?.plan);
+  const months = oneTime.parseMonths(request.body?.months);
+  const method = request.body?.method === "transferencia" ? "transferencia" : "mercado_pago";
+  const transfer = method === "transferencia" ? oneTime.transferConfig() : null;
+  if (method === "transferencia" && !transfer) throw httpError(503, "El pago por transferencia no está disponible por ahora.");
+
+  const ref = db.collection("subscriptions").doc(user.uid);
+  const snapshot = await ref.get();
+  const saved = snapshot.exists ? snapshot.data() : null;
+  // Renovar: quien sigue activo con pago único suma meses al mismo plan y conserva su precio.
+  const renewing = oneTime.isOneTime(saved) && oneTime.effectiveStatus(saved) === "active";
+  if (renewing && saved.plan !== plan.id) throw httpError(409, "Podrás elegir otro plan cuando termine el periodo que ya pagaste.");
+  if (!renewing) {
+    await assertAvailable(plan.id);
+    await clearForCheckout(user.uid);
+  }
+
+  const order = await oneTime.createOrder({
+    db, user, plan, months, method, createPreference, site: SITE,
+    origin: renewing ? "renovacion" : "web",
+    reuseId: saved?.lastOrderId || null
+  });
+  await ref.set(renewing ? { lastOrderId: order.id } : {
+    uid: user.uid,
+    email: user.email,
+    plan: plan.id,
+    gateway: oneTime.GATEWAY,
+    method,
+    orderId: order.id,
+    lastOrderId: order.id,
+    preapprovalId: null,
+    subscriptionId: null,
+    payerEmail: null,
+    status: "pending",
+    mock: false,
+    mpStatus: null,
+    paypalStatus: null,
+    trialEndsAt: null,
+    trialType: "none",
+    firstChargeAt: null,
+    nextPaymentAt: null,
+    accessUntil: null,
+    checkoutStartedAt: new Date().toISOString(),
+    updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+
+  return {
+    orderId: order.id,
+    amount: order.amount,
+    months: order.months,
+    initPoint: order.initPoint || null,
+    transfer: transfer ? oneTime.transferInstructions(order, transfer) : null
+  };
+}
+
+// ---------- Panel /admin.html ----------
+
+async function adminOneTime(request, action) {
+  const user = await verifyUser(request);
+  if (!user || !isAdminEmail(user.email)) throw httpError(403, "Solo administradores.");
+  const updatedAt = FieldValue.serverTimestamp();
+
+  if (action === "list") {
+    const snapshot = await db.collection(oneTime.COLLECTION).orderBy("createdAt", "desc").limit(200).get();
+    // Los enlaces que el sistema manda por correo y nadie ha usado no son pagos por atender.
+    const orders = snapshot.docs.map((doc) => doc.data())
+      .filter((o) => !(o.method === "mercado_pago" && o.origin !== "web" && ["pending", "expired"].includes(o.status) && !o.voucher))
+      .map(({ id, email, plan, months, amount, method, origin, status, voucher, createdAt, paidAt, accessUntil, reviewReason }) =>
+        ({ id, email, plan, months, amount, method, origin, status, voucher: Boolean(voucher), createdAt, paidAt: paidAt || null, accessUntil: accessUntil || null, reviewReason: reviewReason || null }));
+    return { orders, transferReady: Boolean(oneTime.transferConfig()) };
+  }
+
+  let orderId = String(request.body?.orderId || "").trim().toUpperCase();
+  if (action === "activate" && !orderId) {
+    // Pagó sin pasar por la web: se registra la orden a su nombre y se activa.
+    const email = String(request.body?.email || "").trim().toLowerCase();
+    const plan = pricedPlan(request.body?.plan);
+    const months = oneTime.parseMonths(request.body?.months);
+    let account;
+    try {
+      account = await getAuth().getUserByEmail(email);
+    } catch {
+      throw httpError(404, "Ese correo no tiene cuenta en AllAIs. Pídele que entre una vez con Google.");
+    }
+    const order = await oneTime.createOrder({ db, user: { uid: account.uid, email }, plan, months, method: "transferencia", origin: "admin", site: SITE });
+    orderId = order.id;
+  }
+  const order = await readOrder(orderId);
+  if (!order) throw httpError(404, "No existe esa referencia.");
+  if (action === "activate") {
+    if (order.method !== "transferencia") throw httpError(409, "Los pagos de Mercado Pago se activan solos.");
+    const outcome = await afterApproval(await oneTime.approveOrder({ db, orderId, by: user.email, updatedAt }));
+    return { result: outcome.result, order: outcome.order };
+  }
+  // reject: descarta una transferencia pendiente o quita un acceso dado por error.
+  if (order.status === "pending") {
+    await db.collection(oneTime.COLLECTION).doc(orderId).set({ status: "cancelled", rejectedBy: user.email }, { merge: true });
+    return { result: "rejected" };
+  }
+  const outcome = await oneTime.revokeOrder({ db, orderId, by: user.email, updatedAt });
+  return { result: outcome.result };
+}
+
+// ---------- Tareas periódicas ----------
+
+async function runPaymentFollowUps() {
+  const mail = outgoingMail();
+  try {
+    return await followUp.runFollowUps({
+      db,
+      sendMail: mail ? mail.send : null,
+      sync: syncOneTime,
+      checkPending: async (uid, data) => {
+        if (oneTime.isOneTime(data)) {
+          if (data.method === "transferencia") return "transferencia";
+          const order = await readOrder(data.orderId);
+          if (!order) return "pending";
+          const { result } = await syncOneTime(order);
+          return result === "unpaid" ? "pending" : result;
+        }
+        const { status, patch } = await remoteState(data, checkoutGateways);
+        if (patch) await db.collection("subscriptions").doc(uid).set({ ...patch, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        return status;
+      },
+      createLink: async (user, planId, origin, reuseId, { renewing = false } = {}) => {
+        let plan;
+        try {
+          plan = pricedPlan(planId);
+          if (!renewing) await assertAvailable(plan.id);
+        } catch {
+          return null; // la promoción cerró: no se ofrece un precio que ya no existe
+        }
+        return oneTime.createOrder({ db, user, plan, months: 1, method: "mercado_pago", createPreference, site: SITE, origin, reuseId });
+      }
+    });
+  } finally {
+    if (mail) mail.close();
+  }
 }
 
 // ============================================================================
@@ -659,6 +932,7 @@ async function createPayPalSubscription(request) {
     trialEndsAt: startDate,
     trialType,
     firstChargeAt: startDate,
+    checkoutStartedAt: new Date().toISOString(),
     updatedAt: FieldValue.serverTimestamp()
   }, { merge: true });
 
@@ -734,7 +1008,23 @@ exports.billing = onRequest({
       return;
     }
     if (path === "/status" && request.method === "GET") {
-      sendJson(response, 200, { ok: true, ...(await subscriptionStatus(request)) });
+      sendJson(response, 200, { ok: true, transferReady: Boolean(oneTime.transferConfig()), ...(await subscriptionStatus(request)) });
+      return;
+    }
+    if (path === "/one-time" && request.method === "POST") {
+      sendJson(response, 200, { ok: true, ...(await createOneTimeCheckout(request)) });
+      return;
+    }
+    if (path === "/admin/orders" && request.method === "GET") {
+      sendJson(response, 200, { ok: true, ...(await adminOneTime(request, "list")) });
+      return;
+    }
+    if (path === "/admin/activate" && request.method === "POST") {
+      sendJson(response, 200, { ok: true, ...(await adminOneTime(request, "activate")) });
+      return;
+    }
+    if (path === "/admin/reject" && request.method === "POST") {
+      sendJson(response, 200, { ok: true, ...(await adminOneTime(request, "reject")) });
       return;
     }
     if (path === "/family" && request.method === "GET") {
@@ -789,6 +1079,7 @@ exports.billing = onRequest({
   }
 });
 
+exports.runPaymentFollowUps = runPaymentFollowUps;
 exports.fetchPreapproval = fetchPreapproval;
 exports.verifyWebhookSignature = verifyWebhookSignature;
 exports.handleWebhook = handleWebhook;

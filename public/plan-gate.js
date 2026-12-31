@@ -382,7 +382,7 @@
     if (document.querySelector("#billingDialog[open]")) return;
     try {
       const params = new URLSearchParams(window.location.search);
-      if (params.get("pago") === "retorno") return;
+      if (params.get("pago")) return;
     } catch (_e) { /* */ }
     try {
       if (window.AllAIsBilling?.refreshStatus) {

@@ -1,15 +1,12 @@
-# Publica el sitio en Firebase Hosting cada vez que algo entra a main.
+# Publica el sitio en Firebase Hosting, solo al ejecutarlo a mano (Run workflow).
+# No corre al fusionar: falta el secreto, y publicar main en automático puede
+# activar pantallas cuyas funciones aún no están desplegadas.
 # Requiere el secreto FIREBASE_SERVICE_ACCOUNT_ALLAIS_NNI (ver README-deploy.md).
-# Solo publica Hosting; las funciones se despliegan aparte, como hasta ahora.
+# Ojo: por pinTag en firebase.json, publicar Hosting también puede volver a
+# desplegar api y billing.
 name: Desplegar a Firebase Hosting
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "public/**"
-      - "firebase.json"
-      - ".github/workflows/deploy-hosting.yml"
   workflow_dispatch:
 
 concurrency:

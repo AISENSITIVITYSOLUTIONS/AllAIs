@@ -1,10 +1,14 @@
 # Publicación de AllAIs
 
-El sitio se publica solo: cada vez que algo entra a `main` y toca `public/` o
-`firebase.json`, GitHub Actions despliega Firebase Hosting del proyecto
-`allais-nni`. El avance se ve en la pestaña **Actions** del repositorio.
+El sitio se publica a mano, desde la computadora de Felipe. Fusionar un pull
+request **no** publica nada.
 
-## Alta (una sola vez)
+Antes de publicar, revisa si `main` trae cambios de `functions/` sin desplegar.
+`firebase.json` usa `pinTag`, así que `firebase deploy --only hosting` también
+puede volver a desplegar `api` y `billing`. Si el cambio incluye funciones
+nuevas, despliégalas en el mismo comando.
+
+## Alta opcional, para publicar desde GitHub (una sola vez)
 
 1. Entra a la [consola de Firebase](https://console.firebase.google.com/project/allais-nni/settings/serviceaccounts/adminsdk)
    con la cuenta `fdealbam@nni.ai` → **Configuración del proyecto** →
@@ -16,12 +20,12 @@ El sitio se publica solo: cada vez que algo entra a `main` y toca `public/` o
    del `.json`, tal cual. Guarda.
 4. Borra el `.json` de tu equipo; ya no hace falta y es una credencial.
 
-Desde ese momento, fusionar un pull request publica el sitio.
+Desde ese momento funciona **Actions → Desplegar a Firebase Hosting → Run
+workflow**. Sin el secreto, falla por falta de credenciales.
 
 ## Publicar a mano
 
-Sigue funcionando el camino de siempre, por si quieres publicar sin pasar por
-GitHub:
+El camino de siempre:
 
 ```powershell
 cd "H:\Telegram Desktop\0 NNI issues\App interfase AllIAs\nni-ai-platform"
@@ -29,9 +33,6 @@ git checkout main
 git pull
 firebase deploy --only hosting
 ```
-
-También puedes lanzar el despliegue desde **Actions → Desplegar a Firebase
-Hosting → Run workflow**, sin tocar la terminal.
 
 ## Qué no cubre
 

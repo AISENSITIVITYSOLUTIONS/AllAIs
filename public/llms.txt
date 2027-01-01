@@ -1,0 +1,17 @@
+# AllAIs by NNI
+
+> Aplicación web para hacer una pregunta a varios modelos de IA (GPT de OpenAI, Claude de Anthropic, Gemini de Google y DeepSeek) y comparar sus respuestas en la misma pantalla. Interfaz en español, inglés y francés. Hecha en la Ciudad de México por NNI – Neural Network Initiative.
+
+- Prueba gratuita: 12 consultas con cuenta de Google, sin tarjeta. Cada modelo que responde usa una consulta.
+- Se comparan de dos a cuatro modelos por pregunta, con síntesis opcional.
+- Planes mensuales en pesos mexicanos, con Mercado Pago o PayPal.
+- No está afiliada a OpenAI, Anthropic, Google ni DeepSeek.
+
+## Páginas
+
+- [Comparar IA](https://allais.nni.ai/comparar-ia.html): qué hace y cómo funciona
+- [English](https://allais.nni.ai/en/): overview in English
+- [Precios](https://allais.nni.ai/precios.html): planes vigentes
+- [Guía para comparar respuestas](https://allais.nni.ai/guia-comparar-ia.html): método y preguntas listas
+- [IA para docentes](https://allais.nni.ai/ia-para-docentes.html): actividades de clase
+- [Prensa](https://allais.nni.ai/prensa.html): datos, textos e imágenes
